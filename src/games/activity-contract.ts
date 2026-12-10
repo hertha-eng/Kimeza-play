@@ -12,9 +12,11 @@
  * RPCs. Server-side RPCs must independently validate every field here.
  */
 
-import type {
-  GamePlayMode,
-  GameSessionModel,
+import {
+  validateGameConfiguration,
+  type GameConfiguration,
+  type GamePlayMode,
+  type GameSessionModel,
 } from "./game-config";
 
 export type ActivityStatus =
@@ -156,6 +158,14 @@ export function validateCreateGameActivity(
 
   if (input.gameCode !== config.gameCode) {
     issues.push({ path: "gameCode", message: "The selected game does not match its configuration." });
+  }
+  const configurationIssues = validateGameConfiguration(config);
+  if (configurationIssues.length) {
+    issues.push({
+      path: "configuration",
+      message: "The selected game's configuration is invalid: " +
+        configurationIssues.map((issue) => issue.message).join(" "),
+    });
   }
   if (config.implementationStatus !== "ready") {
     issues.push({ path: "gameCode", message: "This game is not ready to launch." });
