@@ -57,6 +57,13 @@ begin
         'details', case
           when m.game_code = 'ludo' then jsonb_build_object(
             'placements', coalesce(m.game_state -> 'placements', '[]'::jsonb),
+            'placement', (
+              select p.ordinality::integer
+              from jsonb_array_elements_text(coalesce(m.game_state -> 'placements', '[]'::jsonb))
+                with ordinality as p(user_id, ordinality)
+              where p.user_id = v_user_id::text
+              limit 1
+            ),
             'finish_mode', m.game_state ->> 'finish_mode',
             'end_reason', m.game_state ->> 'end_reason',
             'completed_at', m.game_state ->> 'completed_at',
