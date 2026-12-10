@@ -8,7 +8,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:ludo": "node --test src/games/ludo-engine.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.0",
