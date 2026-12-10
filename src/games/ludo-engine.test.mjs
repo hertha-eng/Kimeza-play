@@ -242,3 +242,25 @@ test("a finished player is skipped when turns advance", () => {
 
   assert.equal(next.current_player_index, 2);
 });
+
+test("Ludo placement points match the agreed two-player schedule", async () => {
+  const { getLudoPlacementPoints } = await import("./ludo-engine.ts");
+  assert.deepEqual([1, 2].map((place) => getLudoPlacementPoints(2, place)), [2, 0]);
+});
+
+test("Ludo placement points match the agreed three-player schedule", async () => {
+  const { getLudoPlacementPoints } = await import("./ludo-engine.ts");
+  assert.deepEqual([1, 2, 3].map((place) => getLudoPlacementPoints(3, place)), [3, 2, 0]);
+});
+
+test("Ludo placement points match the agreed four-player schedule", async () => {
+  const { getLudoPlacementPoints } = await import("./ludo-engine.ts");
+  assert.deepEqual([1, 2, 3, 4].map((place) => getLudoPlacementPoints(4, place)), [4, 2, 1, 0]);
+});
+
+test("unplaced players receive zero points and invalid scoring inputs are rejected", async () => {
+  const { getLudoPlacementPoints } = await import("./ludo-engine.ts");
+  assert.equal(getLudoPlacementPoints(4, null), 0);
+  assert.throws(() => getLudoPlacementPoints(1, 1), /2, 3 or 4 players/);
+  assert.throws(() => getLudoPlacementPoints(4, 5), /placement is invalid/);
+});
