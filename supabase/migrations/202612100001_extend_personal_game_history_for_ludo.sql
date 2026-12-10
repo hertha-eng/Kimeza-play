@@ -31,6 +31,19 @@ begin
         'ended_at', m.ended_at,
         'result',
           case
+            when m.game_code = 'ludo' and jsonb_typeof(m.game_state -> 'placements') = 'array'
+              and jsonb_array_length(m.game_state -> 'placements') > 0 then
+                case
+                  when m.game_state -> 'placements' ->> 0 = v_user_id::text then 'win'
+                  when exists (
+                    select 1
+                    from jsonb_array_elements_text(m.game_state -> 'placements') as placed(user_id)
+                    where placed.user_id = v_user_id::text
+                  ) then 'loss'
+                  when m.game_state ->> 'winner_user_id' = v_user_id::text then 'win'
+                  when m.game_state ->> 'winner_user_id' is null then 'draw'
+                  else 'loss'
+                end
             when m.game_state ->> 'winner_user_id' is null then 'draw'
             when m.game_state ->> 'winner_user_id' = v_user_id::text then 'win'
             else 'loss'
