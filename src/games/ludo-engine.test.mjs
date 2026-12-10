@@ -6,6 +6,7 @@ import {
   passLudoTurn,
   legalLudoMoves,
   rollLudoDice,
+  applyLudoMove,
 } from "./ludo-engine.ts";
 
 function makeState() {
@@ -97,4 +98,75 @@ test("the third consecutive six forfeits the turn", () => {
   assert.equal(next.dice_value, null);
   assert.equal(next.dice_rolled, false);
   assert.equal(JSON.parse(next.last_action).type, "three_sixes");
+});
+
+test("a token captures an opponent on a non-safe square", () => {
+  const base = makeState();
+  const state = {
+    ...base,
+    players: base.players.map((player, index) => ({
+      ...player,
+      tokens: index === 0 ? [5, -1, -1, -1] : [46, -1, -1, -1],
+    })),
+    dice_value: 2,
+    dice_rolled: true,
+  };
+
+  const next = applyLudoMove(state, 0);
+
+  assert.equal(next.players[0].tokens[0], 7);
+  assert.equal(next.players[1].tokens[0], -1);
+  assert.deepEqual(JSON.parse(next.last_action).captured, ["player-2"]);
+});
+
+test("an opponent on a safe square cannot be captured", () => {
+  const base = makeState();
+  const state = {
+    ...base,
+    players: base.players.map((player, index) => ({
+      ...player,
+      tokens: index === 0 ? [6, -1, -1, -1] : [47, -1, -1, -1],
+    })),
+    dice_value: 2,
+    dice_rolled: true,
+  };
+
+  const next = applyLudoMove(state, 0);
+
+  assert.equal(next.players[0].tokens[0], 8);
+  assert.equal(next.players[1].tokens[0], 47);
+  assert.deepEqual(JSON.parse(next.last_action).captured, []);
+});
+
+test("a token needs an exact roll to finish", () => {
+  const base = makeState();
+  const state = {
+    ...base,
+    players: base.players.map((player, index) => ({
+      ...player,
+      tokens: index === 0 ? [56, 57, 57, 57] : [...player.tokens],
+    })),
+  };
+
+  assert.deepEqual(legalLudoMoves(state, 2), []);
+  assert.deepEqual(legalLudoMoves(state, 1), [0]);
+});
+
+test("an exact finishing move completes the player's game", () => {
+  const base = makeState();
+  const state = {
+    ...base,
+    players: base.players.map((player, index) => ({
+      ...player,
+      tokens: index === 0 ? [56, 57, 57, 57] : [...player.tokens],
+    })),
+    dice_value: 1,
+    dice_rolled: true,
+  };
+
+  const next = applyLudoMove(state, 0);
+
+  assert.equal(next.players[0].tokens.every((position) => position === 57), true);
+  assert.equal(next.winner_user_id, "player-1");
+  assert.equal(next.current_player_index, 0);
 });
