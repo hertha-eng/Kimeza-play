@@ -67,7 +67,7 @@ alter table public.game_activity_participants
   add constraint game_activity_participants_team_fk
   foreign key (activity_id,team_id)
   references public.game_activity_teams(activity_id,id)
-  on delete set null;
+  on delete set null (team_id);
 
 create table if not exists public.game_activity_solo_sessions (
   id uuid primary key default gen_random_uuid(),
