@@ -173,18 +173,24 @@ export function validateGameConfiguration(
   }
   if (config.timers.mode === "none") {
     if (config.timers.required || config.timers.turnDurationSeconds ||
-        config.timers.matchDurationSeconds || config.timers.stageDurationSeconds) {
+        config.timers.turnDurationOptionsSeconds?.length ||
+        config.timers.matchDurationSeconds || config.timers.matchDurationOptionsSeconds?.length ||
+        config.timers.stageDurationSeconds) {
       issues.push({ path: "timers", message: "An untimed game cannot require or define an active countdown." });
     }
   } else if (config.timers.required) {
-    const hasDuration =
-      (config.timers.mode === "turn" || config.timers.mode === "turn_and_match") &&
-      !!(config.timers.turnDurationSeconds || config.timers.turnDurationOptionsSeconds?.length) ||
-      (config.timers.mode === "match" || config.timers.mode === "turn_and_match") &&
-      !!(config.timers.matchDurationSeconds || config.timers.matchDurationOptionsSeconds?.length) ||
-      config.timers.mode === "stage" && !!config.timers.stageDurationSeconds;
-    if (!hasDuration) {
-      issues.push({ path: "timers", message: "A required timer mode needs at least one valid duration." });
+    const hasTurnDuration =
+      !!(config.timers.turnDurationSeconds || config.timers.turnDurationOptionsSeconds?.length);
+    const hasMatchDuration =
+      !!(config.timers.matchDurationSeconds || config.timers.matchDurationOptionsSeconds?.length);
+    const hasStageDuration = !!config.timers.stageDurationSeconds;
+    const completeDuration =
+      config.timers.mode === "turn" ? hasTurnDuration :
+      config.timers.mode === "match" ? hasMatchDuration :
+      config.timers.mode === "turn_and_match" ? hasTurnDuration && hasMatchDuration :
+      config.timers.mode === "stage" ? hasStageDuration : false;
+    if (!completeDuration) {
+      issues.push({ path: "timers", message: "Every required timer component needs at least one valid duration." });
     }
   }
   for (const [path, values] of [
