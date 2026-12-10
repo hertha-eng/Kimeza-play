@@ -64,6 +64,47 @@ export function applyLudoMove(state:LudoState, tokenIndex:number):LudoState {
   next.last_action=JSON.stringify({type:"move",user_id:player.user_id,token:tokenIndex,roll,captured,extra_turn:extra});
   return next;
 }
+
+/**
+ * Passes the current turn after a roll that produced no legal token moves.
+ * A six still grants the player another roll; other results pass to the next player.
+ */
+export function passLudoTurn(state: LudoState): LudoState {
+  if (!state.dice_rolled || state.dice_value === null) {
+    throw new Error("Roll the dice before passing your turn.");
+  }
+
+  const roll = state.dice_value;
+
+  if (legalLudoMoves(state, roll).length > 0) {
+    throw new Error("You still have a legal move.");
+  }
+
+  const player = state.players[state.current_player_index];
+  const next: LudoState = {
+    ...state,
+    dice_value: null,
+    dice_rolled: false,
+    consecutive_sixes: roll === 6 ? state.consecutive_sixes + 1 : 0,
+  };
+
+  const extraTurn = roll === 6;
+
+  if (!extraTurn) {
+    next.current_player_index =
+      (state.current_player_index + 1) % state.players.length;
+  }
+
+  next.last_action = JSON.stringify({
+    type: "no_legal_move",
+    user_id: player.user_id,
+    roll,
+    extra_turn: extraTurn,
+  });
+
+  return next;
+}
+
 export function rollLudoDice(state:LudoState, random=Math.random):LudoState {
   if(state.winner_user_id) throw new Error("This game has finished.");
   if(state.dice_rolled) throw new Error("Move a token before rolling again.");
