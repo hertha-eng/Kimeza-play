@@ -194,3 +194,24 @@ export function rollLudoDice(state:LudoState, random=Math.random):LudoState {
   }
   return next;
 }
+
+/**
+ * Returns the agreed Kimeza Ludo points for a finishing position.
+ * Placements are 1-based. A player who has not earned a placement receives 0.
+ */
+export function getLudoPlacementPoints(playerCount: number, placement: number | null): number {
+  if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > 4) {
+    throw new Error("Ludo scoring supports 2, 3 or 4 players.");
+  }
+  if (placement === null) return 0;
+  if (!Number.isInteger(placement) || placement < 1 || placement > playerCount) {
+    throw new Error("The Ludo placement is invalid.");
+  }
+
+  const pointsByPlayerCount: Record<number, number[]> = {
+    2: [2, 0],
+    3: [3, 2, 0],
+    4: [4, 2, 1, 0],
+  };
+  return pointsByPlayerCount[playerCount][placement - 1];
+}
