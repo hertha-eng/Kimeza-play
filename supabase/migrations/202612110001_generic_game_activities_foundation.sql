@@ -45,6 +45,7 @@ create table if not exists public.game_activity_participants (
   ready_at timestamptz,
   completed_at timestamptz,
   unique (activity_id,user_id),
+  unique (activity_id,id,user_id),
   check (
     (representation='none' and represented_entity_id is null)
     or (representation<>'none' and represented_entity_id is not null)
@@ -72,7 +73,7 @@ alter table public.game_activity_participants
 create table if not exists public.game_activity_solo_sessions (
   id uuid primary key default gen_random_uuid(),
   activity_id uuid not null references public.game_activities(id) on delete cascade,
-  participant_id uuid not null references public.game_activity_participants(id) on delete cascade,
+  participant_id uuid not null,
   user_id uuid not null references public.profiles(id) on delete cascade,
   status text not null default 'not_started' check (status in (
     'not_started','in_progress','completed','expired','disqualified'
@@ -84,6 +85,9 @@ create table if not exists public.game_activity_solo_sessions (
   created_at timestamptz not null default clock_timestamp(),
   updated_at timestamptz not null default clock_timestamp(),
   unique (activity_id,participant_id),
+  foreign key (activity_id,participant_id,user_id)
+    references public.game_activity_participants(activity_id,id,user_id)
+    on delete cascade,
   check (completed_at is null or started_at is not null)
 );
 
