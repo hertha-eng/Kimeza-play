@@ -1,0 +1,244 @@
+/**
+ * Game-neutral activity contracts for Kimeza Play.
+ *
+ * A room is a gathering space. An activity is one challenge or play session
+ * created inside that room. These are deliberately separate concepts:
+ * - shared_match: selected participants play in one shared game state.
+ * - independent_solo: each selected participant receives a private child
+ *   session; the parent activity collects and compares their results.
+ *
+ * These contracts are the application-side target for the additive backend
+ * model. They do not replace or silently reinterpret the legacy Word Chain
+ * RPCs. Server-side RPCs must independently validate every field here.
+ */
+
+import type {
+  GameConfiguration,
+  GamePlayMode,
+  GameSessionModel,
+} from "./game-config";
+
+export type ActivityStatus =
+  | "pending"
+  | "accepted"
+  | "queued"
+  | "launching"
+  | "in_progress"
+  | "awaiting_results"
+  | "completed"
+  | "declined"
+  | "cancelled"
+  | "expired"
+  | "failed";
+
+export type ActivityParticipantStatus =
+  | "invited"
+  | "accepted"
+  | "declined"
+  | "withdrawn"
+  | "ready"
+  | "playing"
+  | "completed"
+  | "disqualified";
+
+export type ActivityParticipantRole = "player" | "captain";
+
+export type ActivityTeam = {
+  id: string;
+  name: string;
+  participantIds: string[];
+};
+
+export type ActivityTeamPlan = {
+  teams: ActivityTeam[];
+  assignment: "automatic" | "captain" | "host" | "player_choice";
+};
+
+export type ActivityRepresentationScope =
+  | "none"
+  | "buddy_group"
+  | "club"
+  | "zone"
+  | "district";
+
+export type ActivityRepresentationChoice = {
+  scope: ActivityRepresentationScope;
+  /** Resolved and verified by the server; never trusted from the client. */
+  entityId: string | null;
+  confirmed: boolean;
+};
+
+export type ActivityParticipantInput = {
+  userId: string;
+  representation: ActivityRepresentationChoice;
+};
+
+export type CreateGameActivityInput<TSettings extends Record<string, unknown> = Record<string, unknown>> = {
+  roomSessionId: string;
+  gameCode: string;
+  sessionModel: GameSessionModel;
+  playMode: GamePlayMode;
+  participantUserIds: string[];
+  settings: TSettings;
+  teamPlan?: ActivityTeamPlan;
+};
+
+export type GameActivityParticipant = {
+  id: string;
+  activityId: string;
+  userId: string;
+  status: ActivityParticipantStatus;
+  role: ActivityParticipantRole;
+  teamId: string | null;
+  representation: ActivityRepresentationChoice;
+  invitedAt: string;
+  respondedAt: string | null;
+  readyAt: string | null;
+  completedAt: string | null;
+};
+
+export type GameActivity<TSettings extends Record<string, unknown> = Record<string, unknown>> = {
+  id: string;
+  roomSessionId: string;
+  gameCode: string;
+  sessionModel: GameSessionModel;
+  playMode: GamePlayMode;
+  status: ActivityStatus;
+  configurationVersion: string;
+  rulesVersion: string;
+  settings: TSettings;
+  createdBy: string;
+  queuePosition: number | null;
+  createdAt: string;
+  acceptedAt: string | null;
+  launchedAt: string | null;
+  completedAt: string | null;
+  participants: GameActivityParticipant[];
+  teams: ActivityTeam[];
+};
+
+export type IndependentSoloSession<TGameState = Record<string, unknown>, TResult = Record<string, unknown>> = {
+  id: string;
+  parentActivityId: string;
+  userId: string;
+  status: "not_started" | "in_progress" | "completed" | "expired" | "disqualified";
+  gameState: TGameState;
+  result: TResult | null;
+  startedAt: string | null;
+  completedAt: string | null;
+};
+
+export type ActivityRoomLimits = {
+  /** Operational room limit; it is not a game rule or player-count maximum. */
+  maxActiveMembers: number;
+};
+
+export type ActivityValidationIssue = {
+  path: string;
+  message: string;
+};
+
+const uniqueNonEmpty = (values: string[]) =>
+  values.every((value) => typeof value === "string" && value.trim().length > 0) &&
+  new Set(values).size === values.length;
+
+/**
+ * Validates a proposed activity against its selected game's configuration.
+ * This is a client-side preflight only. The backend must repeat validation
+ * while locking the room/activity rows to prevent race conditions and forgery.
+ */
+export function validateCreateGameActivity(
+  input: CreateGameActivityInput,
+  config: GameConfiguration,
+  limits: ActivityRoomLimits,
+  activeRoomMemberCount: number,
+): ActivityValidationIssue[] {
+  const issues: ActivityValidationIssue[] = [];
+
+  if (input.gameCode !== config.gameCode) {
+    issues.push({ path: "gameCode", message: "The selected game does not match its configuration." });
+  }
+  if (config.implementationStatus !== "ready") {
+    issues.push({ path: "gameCode", message: "This game is not ready to launch." });
+  }
+  if (!config.challenges.supported) {
+    issues.push({ path: "gameCode", message: "This game does not support room challenges." });
+  }
+  if (!config.challenges.formats.includes(input.sessionModel)) {
+    issues.push({ path: "sessionModel", message: "This activity format is not supported by the selected game." });
+  }
+  if (input.sessionModel !== config.sessionModel &&
+      !(input.sessionModel === "independent_solo" &&
+        config.challenges.formats.includes("independent_solo"))) {
+    issues.push({ path: "sessionModel", message: "The requested session model is not configured for this game." });
+  }
+  if (!config.players.supportedModes.includes(input.playMode)) {
+    issues.push({ path: "playMode", message: "This play mode is not supported by the selected game." });
+  }
+  if (!uniqueNonEmpty(input.participantUserIds)) {
+    issues.push({ path: "participantUserIds", message: "Participants must be non-empty unique user IDs." });
+  } else {
+    const count = input.participantUserIds.length;
+    if (count < config.players.minPlayers) {
+      issues.push({ path: "participantUserIds", message: `This game requires at least ${config.players.minPlayers} players.` });
+    }
+    if (config.players.maxPlayers !== null && count > config.players.maxPlayers) {
+      issues.push({ path: "participantUserIds", message: `This game supports at most ${config.players.maxPlayers} players.` });
+    }
+    if (count > limits.maxActiveMembers || activeRoomMemberCount > limits.maxActiveMembers) {
+      issues.push({ path: "participantUserIds", message: "The room's operational capacity would be exceeded." });
+    }
+  }
+
+  if (input.playMode === "team_based") {
+    const teamConfig = config.teams;
+    const plan = input.teamPlan;
+    if (!teamConfig.supported || !teamConfig.configured || !plan) {
+      issues.push({ path: "teamPlan", message: "Complete team rules and a team plan are required for team play." });
+    } else {
+      const teamCount = plan.teams.length;
+      if (teamConfig.minTeams !== null && teamCount < teamConfig.minTeams) {
+        issues.push({ path: "teamPlan.teams", message: `At least ${teamConfig.minTeams} teams are required.` });
+      }
+      if (teamConfig.maxTeams !== null && teamCount > teamConfig.maxTeams) {
+        issues.push({ path: "teamPlan.teams", message: `At most ${teamConfig.maxTeams} teams are allowed.` });
+      }
+      const assignedIds = plan.teams.flatMap((team) => team.participantIds);
+      if (!uniqueNonEmpty(plan.teams.map((team) => team.id)) ||
+          !uniqueNonEmpty(assignedIds) ||
+          assignedIds.length !== input.participantUserIds.length ||
+          input.participantUserIds.some((id) => !assignedIds.includes(id))) {
+        issues.push({ path: "teamPlan.teams", message: "Every participant must belong to exactly one team." });
+      }
+      for (const [index, team] of plan.teams.entries()) {
+        const size = team.participantIds.length;
+        if (teamConfig.minPlayersPerTeam !== null && size < teamConfig.minPlayersPerTeam) {
+          issues.push({ path: `teamPlan.teams[${index}]`, message: "A team has fewer players than the configured minimum." });
+        }
+        if (teamConfig.maxPlayersPerTeam !== null && size > teamConfig.maxPlayersPerTeam) {
+          issues.push({ path: `teamPlan.teams[${index}]`, message: "A team exceeds the configured maximum size." });
+        }
+      }
+      if (!teamConfig.allowUnevenTeams && plan.teams.length > 1) {
+        const sizes = plan.teams.map((team) => team.participantIds.length);
+        if (Math.max(...sizes) - Math.min(...sizes) > 0) {
+          issues.push({ path: "teamPlan.teams", message: "Teams must be equal in size for this game." });
+        }
+      }
+      if (plan.assignment !== teamConfig.assignment) {
+        issues.push({ path: "teamPlan.assignment", message: "The team assignment method does not match the game configuration." });
+      }
+    }
+  } else if (input.teamPlan) {
+    issues.push({ path: "teamPlan", message: "A team plan can only be supplied for team-based play." });
+  }
+
+  return issues;
+}
+
+/** True only when an activity is a parent that owns separate solo sessions. */
+export function usesIndependentParticipantSessions(
+  activity: Pick<GameActivity, "sessionModel">,
+): boolean {
+  return activity.sessionModel === "independent_solo";
+}
