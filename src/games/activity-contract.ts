@@ -78,7 +78,7 @@ export type CreateGameActivityInput<TSettings extends Record<string, unknown> = 
   gameCode: string;
   sessionModel: GameSessionModel;
   playMode: GamePlayMode;
-  participantUserIds: string[];
+  participants: ActivityParticipantInput[];
   settings: TSettings;
   teamPlan?: ActivityTeamPlan;
 };
@@ -167,28 +167,37 @@ export function validateCreateGameActivity(
   if (!config.challenges.formats.includes(input.sessionModel)) {
     issues.push({ path: "sessionModel", message: "This activity format is not supported by the selected game." });
   }
-  if (input.sessionModel !== config.sessionModel &&
-      !(input.sessionModel === "independent_solo" &&
-        config.challenges.formats.includes("independent_solo"))) {
-    issues.push({ path: "sessionModel", message: "The requested session model is not configured for this game." });
-  }
   if (!config.players.supportedModes.includes(input.playMode)) {
     issues.push({ path: "playMode", message: "This play mode is not supported by the selected game." });
   }
-  if (!uniqueNonEmpty(input.participantUserIds)) {
-    issues.push({ path: "participantUserIds", message: "Participants must be non-empty unique user IDs." });
+  const participantIds = input.participants.map((participant) => participant.userId);
+  if (!uniqueNonEmpty(participantIds)) {
+    issues.push({ path: "participants", message: "Participants must have non-empty unique user IDs." });
   } else {
-    const count = input.participantUserIds.length;
+    const count = participantIds.length;
     if (count < config.players.minPlayers) {
-      issues.push({ path: "participantUserIds", message: `This game requires at least ${config.players.minPlayers} players.` });
+      issues.push({ path: "participants", message: `This game requires at least ${config.players.minPlayers} players.` });
     }
     if (config.players.maxPlayers !== null && count > config.players.maxPlayers) {
-      issues.push({ path: "participantUserIds", message: `This game supports at most ${config.players.maxPlayers} players.` });
+      issues.push({ path: "participants", message: `This game supports at most ${config.players.maxPlayers} players.` });
     }
-    if (count > limits.maxActiveMembers || activeRoomMemberCount > limits.maxActiveMembers) {
-      issues.push({ path: "participantUserIds", message: "The room's operational capacity would be exceeded." });
+    if (count > activeRoomMemberCount) {
+      issues.push({ path: "participants", message: "Every selected participant must already be an active room member." });
     }
   }
+  if (!Number.isInteger(limits.maxActiveMembers) || limits.maxActiveMembers < 1 ||
+      activeRoomMemberCount > limits.maxActiveMembers) {
+    issues.push({ path: "roomCapacity", message: "The room's active membership exceeds its operational capacity." });
+  }
+  input.participants.forEach((participant, index) => {
+    const choice = participant.representation;
+    if (!choice.confirmed) {
+      issues.push({ path: `participants[${index}].representation`, message: "Each participant must confirm their representation choice before launch." });
+    }
+    if (choice.scope === "none" ? choice.entityId !== null : !choice.entityId) {
+      issues.push({ path: `participants[${index}].representation.entityId`, message: "Representation entity selection is inconsistent with its scope." });
+    }
+  });
 
   if (input.playMode === "team_based") {
     const teamConfig = config.teams;
@@ -206,8 +215,8 @@ export function validateCreateGameActivity(
       const assignedIds = plan.teams.flatMap((team) => team.participantIds);
       if (!uniqueNonEmpty(plan.teams.map((team) => team.id)) ||
           !uniqueNonEmpty(assignedIds) ||
-          assignedIds.length !== input.participantUserIds.length ||
-          input.participantUserIds.some((id) => !assignedIds.includes(id))) {
+          assignedIds.length !== participantIds.length ||
+          participantIds.some((id) => !assignedIds.includes(id))) {
         issues.push({ path: "teamPlan.teams", message: "Every participant must belong to exactly one team." });
       }
       for (const [index, team] of plan.teams.entries()) {
