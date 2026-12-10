@@ -23,6 +23,9 @@ type HistoryEntry = {
     final_counts: Record<string, number>;
     end_reason: string | null;
     completed_at: string | null;
+    placement?: number | null;
+    finish_mode?: string | null;
+    placements?: string[];
   };
 };
 
@@ -125,7 +128,7 @@ export default function GameHistoryScreen() {
             <Text style={s.filterHeading}>Filter your history</Text>
             <Text style={s.filterLabel}>GAME</Text>
             <View style={s.chips}>
-              {[{ label: "All games", value: "all" }, { label: "Word Play", value: "word_chain" }].map(option => (
+              {[{ label: "All games", value: "all" }, { label: "Word Chain", value: "word_chain" }, { label: "Ludo", value: "ludo" }].map(option => (
                 <Pressable key={option.value} onPress={() => setGameFilter(option.value)} style={[s.chip, gameFilter === option.value && s.chipActive]}>
                   <Text style={[s.chipText, gameFilter === option.value && s.chipTextActive]}>{option.label}</Text>
                 </Pressable>
@@ -148,7 +151,7 @@ export default function GameHistoryScreen() {
             {filteredHistory.length === 0 ? (
               <View style={s.empty}>
                 <Text style={s.emptyTitle}>{history.length === 0 ? "No completed games yet" : "No matches for this filter"}</Text>
-                <Text style={s.emptyText}>{history.length === 0 ? "When you finish a Word Play match, it will appear here with its result and points." : "Try selecting a different result or game."}</Text>
+                <Text style={s.emptyText}>{history.length === 0 ? "When you finish a game, it will appear here with its result and points." : "Try selecting a different result or game."}</Text>
                 {history.length === 0 && <Pressable onPress={() => router.push("/games")} style={s.playButton}><Text style={s.playButtonText}>Explore games</Text></Pressable>}
               </View>
             ) : filteredHistory.map(entry => {
@@ -180,6 +183,12 @@ export default function GameHistoryScreen() {
                       <Text style={s.detailText}>Result: {resultLabel}</Text>
                       <Text style={s.detailText}>Representation: {representationLabels[entry.representation] || "Casual play"}</Text>
                       <Text style={s.detailText}>Points earned: {entry.points}</Text>
+                      {entry.game_code === "ludo" && entry.details?.placement != null && (
+                        <Text style={s.detailText}>Finishing position: {entry.details.placement}</Text>
+                      )}
+                      {entry.game_code === "ludo" && !!entry.details?.finish_mode && (
+                        <Text style={s.detailText}>Match format: {entry.details.finish_mode === "winner_ends" ? "Winner Ends" : "Continue for Placements"}</Text>
+                      )}
                       {entry.details?.words?.length > 0 && (
                         <>
                           <Text style={s.detailSubheading}>Words played</Text>
