@@ -13,7 +13,6 @@
  */
 
 import type {
-  GameConfiguration,
   GamePlayMode,
   GameSessionModel,
 } from "./game-config";
