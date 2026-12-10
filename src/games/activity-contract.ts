@@ -151,7 +151,7 @@ export function validateCreateGameActivity(
   input: CreateGameActivityInput,
   config: GameConfiguration,
   limits: ActivityRoomLimits,
-  activeRoomMemberCount: number,
+  activeRoomMemberIds: string[],
 ): ActivityValidationIssue[] {
   const issues: ActivityValidationIssue[] = [];
 
@@ -181,12 +181,12 @@ export function validateCreateGameActivity(
     if (config.players.maxPlayers !== null && count > config.players.maxPlayers) {
       issues.push({ path: "participants", message: `This game supports at most ${config.players.maxPlayers} players.` });
     }
-    if (count > activeRoomMemberCount) {
+    if (participantIds.some((id) => !activeRoomMemberIds.includes(id))) {
       issues.push({ path: "participants", message: "Every selected participant must already be an active room member." });
     }
   }
   if (!Number.isInteger(limits.maxActiveMembers) || limits.maxActiveMembers < 1 ||
-      activeRoomMemberCount > limits.maxActiveMembers) {
+      activeRoomMemberIds.length > limits.maxActiveMembers) {
     issues.push({ path: "roomCapacity", message: "The room's active membership exceeds its operational capacity." });
   }
   input.participants.forEach((participant, index) => {
