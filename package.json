@@ -9,7 +9,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test:ludo": "node --test src/games/ludo-engine.test.mjs"
+    "test:ludo": "node --test src/games/ludo-engine.test.mjs",
+    "test:activity": "node --test src/games/activity-contract.test.mjs",
+    "test": "npm run test:ludo && npm run test:activity"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.0",
