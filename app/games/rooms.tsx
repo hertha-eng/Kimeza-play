@@ -3,8 +3,23 @@ import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { supabase } from "../../src/lib/supabase";
 import type { GameChallenge, GameChallengeResponse, GameRoomSession } from "../../src/games/room-types";
+import { GAME_CATALOG } from "../../src/games/catalog";
+import { INITIAL_GAME_CONFIGURATIONS, isGameConfigurationLaunchable } from "../../src/games/game-config";
 
 type LaunchResult = { launched?: boolean; reason?: string; match_id?: string; room_code?: string };
+
+const ROOM_GAME_OPTIONS = GAME_CATALOG.flatMap((game) => {
+  const config = Object.values(INITIAL_GAME_CONFIGURATIONS).find((item) =>
+    item.gameCode.replace(/_/g, "-") === game.id ||
+    (item.gameCode === "word_chain" && game.id === "word-chain")
+  );
+  if (!config || !game.route || !isGameConfigurationLaunchable(config)) return [];
+  return [{ gameCode: config.gameCode, name: game.name, route: game.route }];
+});
+
+function roomGame(gameCode: string) {
+  return ROOM_GAME_OPTIONS.find((game) => game.gameCode === gameCode) ?? null;
+}
 
 export default function GameRoomsScreen() {
   const router = useRouter();
@@ -14,6 +29,9 @@ export default function GameRoomsScreen() {
   const [currentUserId, setCurrentUserId] = useState("");
   const [title, setTitle] = useState("Kimeza Game Room");
   const [joinCode, setJoinCode] = useState("");
+  const [selectedGameCode, setSelectedGameCode] = useState(
+    ROOM_GAME_OPTIONS[0]?.gameCode ?? ""
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -45,7 +63,8 @@ export default function GameRoomsScreen() {
           (challenge.challenger_id === currentUserId || challenge.challenged_id === currentUserId) &&
           redirectedMatch.current !== challenge.launched_match_id) {
         redirectedMatch.current = challenge.launched_match_id;
-        router.replace({ pathname: "/games/word-chain", params: { room: challenge.launched_match_id } });
+        const game = roomGame(challenge.game_code);
+        if (game) router.replace({ pathname: game.route as never, params: { room: challenge.launched_match_id } });
       }
       knownStatuses.current[challenge.id] = challenge.status;
     }
@@ -101,12 +120,12 @@ export default function GameRoomsScreen() {
   }
 
   async function challengeMember(userId: string) {
-    if (!supabase || !session || busy) return;
+    if (!supabase || !session || busy || !roomGame(selectedGameCode)) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const { error: e } = await supabase.rpc("create_game_challenge", {
         p_room_session_id: session.id,
-        p_game_code: "word_chain",
+        p_game_code: selectedGameCode,
         p_challenged_id: userId,
       });
       if (e) throw e;
@@ -128,7 +147,12 @@ export default function GameRoomsScreen() {
       const result = data as unknown as GameChallengeResponse;
       const launch = result.launch as LaunchResult | undefined;
       if (accept && launch?.launched && launch.match_id) {
-        router.replace({ pathname: "/games/word-chain", params: { room: launch.match_id } });
+        const game = roomGame(result.game_code);
+        if (game) {
+          router.replace({ pathname: game.route as never, params: { room: launch.match_id } });
+          return;
+        }
+        setNotice("The match was created, but its game route is not configured yet.");
         return;
       }
       setNotice(accept
@@ -212,14 +236,29 @@ export default function GameRoomsScreen() {
 
         <View style={s.card}>
           <Text style={s.heading}>Members in this room</Text>
-          <Text style={s.muted}>Players and watchers can both challenge one another. When a match ends, its players return to the watcher role.</Text>
+          <Text style={s.muted}>Choose an available game, then challenge another active room member. Only games with a complete configuration and working launch route can be selected.</Text>
+          <Text style={s.fieldLabel}>GAME</Text>
+          {ROOM_GAME_OPTIONS.length === 0 ? (
+            <Text style={s.muted}>No games are currently configured for room challenges.</Text>
+          ) : (
+            <View style={s.gameOptions}>
+              {ROOM_GAME_OPTIONS.map(game => (
+                <Pressable key={game.gameCode} disabled={busy || session.status !== "open"}
+                  onPress={() => setSelectedGameCode(game.gameCode)}
+                  style={[s.gameOption, selectedGameCode === game.gameCode && s.gameOptionSelected]}>
+                  <Text style={[s.gameOptionText, selectedGameCode === game.gameCode && s.gameOptionTextSelected]}>{game.name}</Text>
+                  <Text style={s.gameOptionMeta}>{selectedGameCode === game.gameCode ? "SELECTED" : "AVAILABLE"}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
           {members.map(member => <View key={member.user_id} style={s.memberRow}>
             <View style={s.memberInfo}>
               <Text style={s.memberName}>{member.display_name || "Kimeza member"}{member.user_id===currentUserId?" (You)":""}</Text>
               <Text style={s.muted}>{member.member_role==="player"?"Player":"Watcher"}</Text>
             </View>
             {member.user_id!==currentUserId && <Pressable disabled={busy||session.status!=="open"} onPress={()=>void challengeMember(member.user_id)} style={[s.smallButton,(busy||session.status!=="open")&&s.disabled]}>
-              <Text style={s.smallButtonText}>Challenge</Text>
+              <Text style={s.smallButtonText}>Challenge {roomGame(selectedGameCode)?.name ?? "game"}</Text>
             </Pressable>}
           </View>)}
         </View>
@@ -243,14 +282,17 @@ export default function GameRoomsScreen() {
                 <Text style={s.memberName}>{challenge.challenger_name} vs {challenge.challenged_name}</Text>
                 <Text style={s.queueStatus}>{challenge.status==="launched"?"MATCH READY":"QUEUED"}</Text>
               </View>
-              <Text style={s.muted}>{challenge.game_code==="word_chain"?"Word Chain":challenge.game_code} · {challenge.status==="launched"?"Match created":`Queue position ${challenge.queue_position}`}</Text>
+              <Text style={s.muted}>{roomGame(challenge.game_code)?.name ?? challenge.game_code} · {challenge.status==="launched"?"Match created":`Queue position ${challenge.queue_position}`}</Text>
               {challenge.status==="launched" && challenge.launched_match_id &&
                 <Pressable disabled={launchBusyId===challenge.id} onPress={()=>{
                   setLaunchBusyId(challenge.id);
                   const isPlayer = challenge.challenger_id===currentUserId||challenge.challenged_id===currentUserId;
-                  router.push(isPlayer
-                    ? {pathname:"/games/word-chain",params:{room:challenge.launched_match_id!}}
-                    : {pathname:"/gallery",params:{match:challenge.launched_match_id!}});
+                  const game = roomGame(challenge.game_code);
+                  if (isPlayer && game) {
+                    router.push({pathname:game.route as never,params:{room:challenge.launched_match_id!}});
+                  } else if (!isPlayer) {
+                    router.push({pathname:"/gallery",params:{match:challenge.launched_match_id!}});
+                  }
                 }} style={s.secondary}><Text style={s.secondaryText}>
                   {challenge.challenger_id===currentUserId||challenge.challenged_id===currentUserId?"Open match":"Watch match"}
                 </Text></Pressable>}
@@ -293,6 +335,13 @@ const s=StyleSheet.create({
   memberRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12,borderTopWidth:1,borderTopColor:"#EFF2EF",paddingVertical:11,marginTop:8},
   memberInfo:{flex:1},
   memberName:{color:"#153B30",fontWeight:"900"},
+  fieldLabel:{color:"#68776F",fontSize:10,fontWeight:"900",letterSpacing:1.2,marginTop:16},
+  gameOptions:{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:9},
+  gameOption:{borderWidth:1,borderColor:"#DCE5DE",borderRadius:10,paddingVertical:10,paddingHorizontal:13,backgroundColor:"#F8FAF8"},
+  gameOptionSelected:{borderColor:"#176B45",backgroundColor:"#E7F0E9"},
+  gameOptionText:{color:"#36564A",fontWeight:"800",fontSize:12},
+  gameOptionTextSelected:{color:"#176B45"},
+  gameOptionMeta:{color:"#87958D",fontSize:8,fontWeight:"900",letterSpacing:.8,marginTop:4},
   smallButton:{backgroundColor:"#E7F0E9",borderRadius:9,paddingVertical:9,paddingHorizontal:12},
   smallButtonText:{color:"#176B45",fontSize:11,fontWeight:"900"},
   challengeRow:{borderTopWidth:1,borderTopColor:"#EFF2EF",paddingVertical:12,marginTop:8},
