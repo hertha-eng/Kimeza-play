@@ -157,6 +157,7 @@ declare
   v_status text;
 begin
   if v_user is null then raise exception 'Authentication required.'; end if;
+  if p_accept is null then raise exception 'Choose accept or decline.'; end if;
   select * into v_activity from public.game_activities where id=p_activity_id for update;
   if not found then raise exception 'Activity not found.'; end if;
   if v_activity.status not in ('pending','accepted') then raise exception 'This activity is no longer accepting responses.'; end if;
@@ -196,6 +197,7 @@ declare
   v_participant public.game_activity_participants%rowtype;
 begin
   if v_user is null then raise exception 'Authentication required.'; end if;
+  if p_ready is null then raise exception 'Readiness choice is required.'; end if;
   select * into v_participant from public.game_activity_participants
    where activity_id=p_activity_id and user_id=v_user for update;
   if not found or v_participant.status not in ('accepted','ready') then
