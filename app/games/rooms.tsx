@@ -30,7 +30,8 @@ export default function GameRoomsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ room?: string }>();
   const [session, setSession] = useState<GameRoomSession | null>(null);
-  const [challenges, setChallenges] = useState<GameChallenge[]>([]);\n  const [activities, setActivities] = useState<RoomActivity[]>([]);
+  const [challenges, setChallenges] = useState<GameChallenge[]>([]);
+  const [activities, setActivities] = useState<RoomActivity[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
   const [title, setTitle] = useState("Kimeza Game Room");
   const [joinCode, setJoinCode] = useState("");
@@ -48,7 +49,8 @@ export default function GameRoomsScreen() {
     if (!supabase) return;
     const [roomResult, challengeResult, activityResult] = await Promise.all([
       supabase.rpc("get_game_room_session", { p_room_session_id: id }),
-      supabase.rpc("get_game_room_challenges", { p_room_session_id: id }),\n      supabase.rpc("list_my_game_room_activities", { p_room_session_id: id }),
+      supabase.rpc("get_game_room_challenges", { p_room_session_id: id }),
+      supabase.rpc("list_my_game_room_activities", { p_room_session_id: id }),
     ]);
     if (roomResult.error) {
       setError(roomResult.error.message);
@@ -59,7 +61,8 @@ export default function GameRoomsScreen() {
       setError(challengeResult.error.message);
       return;
     }
-    const next = (challengeResult.data || []) as unknown as GameChallenge[];\n    if (!activityResult.error) setActivities((activityResult.data || []) as unknown as RoomActivity[]);
+    const next = (challengeResult.data || []) as unknown as GameChallenge[];
+    if (!activityResult.error) setActivities((activityResult.data || []) as unknown as RoomActivity[]);
     setChallenges(next);
     for (const challenge of next) {
       const previousStatus = knownStatuses.current[challenge.id];
@@ -355,7 +358,8 @@ export default function GameRoomsScreen() {
             const mine = activity.participants.find(p => p.user_id === currentUserId);
             const invited = mine?.status === "invited";
             const accepted = mine?.status === "accepted" || mine?.status === "ready";
-            const allAccepted = activity.participants.every(p => ["accepted","ready"].includes(p.status));\n            const allConfirmed = activity.participants.every(p => p.representation_confirmed);
+            const allAccepted = activity.participants.every(p => ["accepted","ready"].includes(p.status));
+            const allConfirmed = activity.participants.every(p => p.representation_confirmed);
             return <View key={activity.id} style={s.challengeRow}>
               <Text style={s.memberName}>{roomGame(activity.game_code)?.name ?? activity.game_code} · {activity.status.toUpperCase()}</Text>
               <Text style={s.muted}>{activity.participants.map(p => p.display_name || "Kimeza member").join(" vs ")}</Text>
