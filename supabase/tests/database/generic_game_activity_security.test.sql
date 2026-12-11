@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(29);
+select plan(34);
 
 select has_table('public', 'game_activity_game_configs', 'server game registry exists');
 select has_table('public', 'game_activities', 'generic activities table exists');
@@ -62,6 +62,24 @@ select ok(
 select ok(
   position('representation_confirmed_at is not null' in pg_get_functiondef('public.set_game_activity_ready(uuid,boolean)'::regprocedure)) > 0,
   'readiness requires every participant to confirm representation'
+);
+
+select has_column('public','matches','game_activity_id','runtime matches retain their generic activity origin');
+select ok(
+  exists(select 1 from pg_indexes where schemaname='public' and indexname='matches_game_activity_unique'),
+  'a generic activity can create at most one runtime match'
+);
+select ok(
+  has_function_privilege('authenticated','public.launch_game_activity(uuid)','EXECUTE'),
+  'authenticated activity creators can invoke the launch RPC'
+);
+select ok(
+  not has_function_privilege('anon','public.launch_game_activity(uuid)','EXECUTE'),
+  'anonymous users cannot launch activities'
+);
+select ok(
+  (select prosecdef from pg_proc where oid='public.launch_game_activity(uuid)'::regprocedure),
+  'activity launch is performed by the controlled server function'
 );
 
 select * from finish();
