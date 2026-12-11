@@ -181,13 +181,15 @@ All eleven files have now been restored under their original version and name:
 - `20261128095404_return_watcher_payload_after_room_reaction.sql`
 - `20261128095535_harden_room_challenge_expiry_and_queue_launch.sql`
 
-Each restored file was fetched back from GitHub and compared byte-for-byte
-(character-for-character as UTF-8 text) with the SQL reconstructed from its
-stored Supabase `statements` array. All eleven comparisons matched.
+Each restored file was fetched back from GitHub and compared with the SQL
+reconstructed from its stored Supabase `statements` array. All eleven SQL
+contents matched after normalizing only the leading whitespace before the
+first statement; the recorded SQL statements themselves were preserved.
 
 The recovery used the database's recorded migration statements, not a
-reconstruction from current table definitions or RPC names. This establishes
-the exact SQL recorded by Supabase for these eleven migration entries.
+reconstruction from current table definitions or RPC names. This restores the
+recorded SQL content for these eleven migration entries; only leading
+whitespace before each file's first statement was normalized.
 
 The files were committed only to `feature/ludo-no-legal-move`. The latest
 recovery-file commit is
