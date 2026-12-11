@@ -209,3 +209,72 @@ recovery-file commit is
 
 No live database migration was applied, no live data was changed, and nothing
 was merged into `main`. Typecheck and automated tests remain unverified.
+
+
+## Full migration-history reconciliation (2026-12-11)
+
+A complete read of `supabase_migrations.schema_migrations` returned **49 applied
+migration records**, not 47. The earlier count was incomplete. The feature
+branch now has one root-level SQL migration file for every one of those 49
+live migration versions, with no missing or extra versioned files.
+
+The 49 canonical files were assembled from the SQL `statements` retained by
+Supabase for each applied migration. The five existing index migrations that
+already matched their live recorded SQL were retained. The eleven universal
+room migrations and the remaining missing historical migrations were restored
+under their original version/name identifiers.
+
+### Superseded repository files
+
+Seventeen older migration files previously in the root
+`supabase/migrations/` directory did not match the corresponding live
+migration record by exact SQL content and/or used a different timestamp/name.
+They have been moved out of the active migration directory and preserved in:
+
+- `docs/architecture/legacy-migration-source-snapshot-part-1.md`
+- `docs/architecture/legacy-migration-source-snapshot-part-2.md`
+
+These snapshots preserve the prior branch sources for review. The pre-snapshot
+Git history also retains the original files. This avoids letting Supabase CLI
+treat divergent historical files as additional migrations on a clean replay.
+
+### Current active migration directory
+
+The active directory now contains:
+
+- 49 canonical migration files corresponding to the 49 live Supabase history
+  records, in original version order.
+- 3 additional, not-yet-applied project migrations retained for future review:
+  `202611280001_personal_game_history.sql`,
+  `202612100001_extend_personal_game_history_for_ludo.sql`, and
+  `202612110001_generic_game_activities_foundation.sql`.
+
+The current GitHub tree check confirmed 52 active SQL files total, exactly 49
+versioned live-history files, no missing live version identifiers, and no
+extra versioned migration identifiers.
+
+### What this does and does not establish
+
+This restores a source-controlled migration sequence that corresponds to the
+live project's recorded migration history. It does **not** yet prove that a
+fresh database can replay every migration successfully. That requires a
+disposable PostgreSQL/Supabase database and the project's actual extensions,
+roles, auth schema, and Supabase-specific environment.
+
+Before deployment of any new migration:
+
+1. Run Supabase CLI migration listing/status and confirm the local/remote
+   histories align without applying anything.
+2. Replay the 49 canonical historical migrations on a disposable Supabase
+   environment with matching extensions and auth prerequisites.
+3. Apply the three future migrations in order on that disposable environment.
+4. Run database and application regression tests, especially membership,
+   Word Chain, fellowship rooms, universal rooms/watchers, personal history,
+   and score-ledger behaviour.
+5. Inspect any replay failure and correct the source only after comparing it
+   with the live database's recorded statements and schema.
+6. Request explicit approval before any live deployment.
+
+The 17 superseded files were archived rather than discarded. No live database
+changes were made, no migration was deployed, and nothing was merged into
+`main`.
