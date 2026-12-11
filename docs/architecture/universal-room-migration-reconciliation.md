@@ -156,3 +156,54 @@ configuration source before choosing the final RPC schema.
 with the missing timestamps, mark migrations as applied, or deploy the generic
 activity foundation. The safe next action is to obtain the original migration
 SQL or a verified full schema export from one of the recovery sources above.
+
+
+## Recovery completed from Supabase migration history (2026-12-11)
+
+**This section supersedes the earlier statement that recovery was blocked.**
+The earlier GitHub-only search was insufficient: Supabase's
+`supabase_migrations.schema_migrations` table retains the original
+`statements` array for each applied migration. Those stored statements were
+read directly from the live project and restored as migration files on the
+feature branch.
+
+All eleven files have now been restored under their original version and name:
+
+- `20261128092716_universal_room_readiness_and_watchers_foundation.sql`
+- `20261128093548_secure_match_watcher_invitation_and_membership_rpcs.sql`
+- `20261128094034_persistent_game_room_sessions_and_members.sql`
+- `20261128094432_universal_game_room_challenge_queue.sql`
+- `20261128094759_universal_game_room_session_membership_rpcs.sql`
+- `20261128094903_launch_universal_challenges_and_rotate_room_roles.sql`
+- `20261128094933_auto_launch_accepted_challenges_when_room_is_idle.sql`
+- `20261128095307_include_room_session_in_word_chain_payload.sql`
+- `20261128095348_universal_room_gallery_access_and_watcher_reactions.sql`
+- `20261128095404_return_watcher_payload_after_room_reaction.sql`
+- `20261128095535_harden_room_challenge_expiry_and_queue_launch.sql`
+
+Each restored file was fetched back from GitHub and compared byte-for-byte
+(character-for-character as UTF-8 text) with the SQL reconstructed from its
+stored Supabase `statements` array. All eleven comparisons matched.
+
+The recovery used the database's recorded migration statements, not a
+reconstruction from current table definitions or RPC names. This establishes
+the exact SQL recorded by Supabase for these eleven migration entries.
+
+The files were committed only to `feature/ludo-no-legal-move`. The latest
+recovery-file commit is
+`60bf89ef58bfffbe52666a42a4f37934ea3ac037`.
+
+### Remaining verification before deployment
+
+- Review the recovered SQL as a chronological sequence, including the later
+  replacements of `create_game_challenge`,
+  `respond_game_challenge`, `launch_next_game_challenge` and the Word Chain
+  payload/reaction functions.
+- Compare the complete local migration chain against the live schema and
+  migration history, including all earlier entries.
+- Replay the full chain on a disposable database and run app/database tests.
+- Keep the generic activity foundation unapplied until that replay succeeds
+  and deployment is explicitly approved.
+
+No live database migration was applied, no live data was changed, and nothing
+was merged into `main`. Typecheck and automated tests remain unverified.
