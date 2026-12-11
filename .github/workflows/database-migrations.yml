@@ -5,22 +5,34 @@ on:
     branches: [feature/ludo-no-legal-move]
     paths:
       - "supabase/**"
+      - "src/games/**"
+      - "package.json"
       - ".github/workflows/database-migrations.yml"
   pull_request:
     branches: [main]
     paths:
       - "supabase/**"
+      - "src/games/**"
+      - "package.json"
       - ".github/workflows/database-migrations.yml"
   workflow_dispatch:
 
 jobs:
   replay:
-    name: Replay all migrations on clean local Supabase
+    name: Test game rules and replay migrations on clean local Supabase
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run game engine and activity contract tests
+        run: npm test
 
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v1
@@ -28,13 +40,13 @@ jobs:
           version: latest
 
       - name: Start local Supabase services needed for database migrations
-        run: supabase start -x studio,inbucket,storage-api,imgproxy,edge-runtime,logflare,vector
+        run: supabase start -x studio,mailpit,storage-api,imgproxy,edge-runtime,logflare,vector
 
       - name: Replay the complete migration chain on a clean database
-        run: supabase db reset --local
+        run: supabase db reset
 
       - name: Confirm local migration history
-        run: supabase migration list --local
+        run: supabase migration list
 
       - name: Stop local Supabase services
         if: always()
