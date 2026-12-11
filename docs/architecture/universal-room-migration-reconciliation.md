@@ -278,3 +278,19 @@ Before deployment of any new migration:
 The 17 superseded files were archived rather than discarded. No live database
 changes were made, no migration was deployed, and nothing was merged into
 `main`.
+
+
+## Automated replay check added (2026-12-11)
+
+Added `supabase/config.toml` with local PostgreSQL major version 17 and the
+minimum API/Auth settings needed for a local Supabase migration environment.
+Added `.github/workflows/database-migrations.yml`, which starts local
+Supabase services, runs `supabase db reset --local` against a clean database,
+then prints `supabase migration list --local`.
+
+The workflow was triggered by the feature-branch push and is currently
+reported by GitHub Actions as **in progress**. Its clean replay has not yet
+completed, so no successful replay or migration validation is claimed.
+
+The feature branch remains separate from `main`; no live Supabase migration
+has been applied.
