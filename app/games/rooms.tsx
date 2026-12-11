@@ -7,6 +7,11 @@ import { GAME_CATALOG } from "../../src/games/catalog";
 import { INITIAL_GAME_CONFIGURATIONS, isGameConfigurationLaunchable } from "../../src/games/game-config";
 
 type LaunchResult = { launched?: boolean; reason?: string; match_id?: string; room_code?: string };
+type RoomActivity = {
+  id: string; game_code: string; status: string; created_by: string;
+  participants: Array<{ id: string; user_id: string; display_name: string | null; status: string;
+    representation: string; represented_entity_id: string | null; representation_confirmed: boolean; ready: boolean }>;
+};
 
 const ROOM_GAME_OPTIONS = GAME_CATALOG.flatMap((game) => {
   const config = Object.values(INITIAL_GAME_CONFIGURATIONS).find((item) =>
@@ -25,7 +30,7 @@ export default function GameRoomsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ room?: string }>();
   const [session, setSession] = useState<GameRoomSession | null>(null);
-  const [challenges, setChallenges] = useState<GameChallenge[]>([]);
+  const [challenges, setChallenges] = useState<GameChallenge[]>([]);\n  const [activities, setActivities] = useState<RoomActivity[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
   const [title, setTitle] = useState("Kimeza Game Room");
   const [joinCode, setJoinCode] = useState("");
@@ -41,9 +46,9 @@ export default function GameRoomsScreen() {
 
   const loadRoom = useCallback(async (id: string) => {
     if (!supabase) return;
-    const [roomResult, challengeResult] = await Promise.all([
+    const [roomResult, challengeResult, activityResult] = await Promise.all([
       supabase.rpc("get_game_room_session", { p_room_session_id: id }),
-      supabase.rpc("get_game_room_challenges", { p_room_session_id: id }),
+      supabase.rpc("get_game_room_challenges", { p_room_session_id: id }),\n      supabase.rpc("list_my_game_room_activities", { p_room_session_id: id }),
     ]);
     if (roomResult.error) {
       setError(roomResult.error.message);
@@ -54,7 +59,7 @@ export default function GameRoomsScreen() {
       setError(challengeResult.error.message);
       return;
     }
-    const next = (challengeResult.data || []) as unknown as GameChallenge[];
+    const next = (challengeResult.data || []) as unknown as GameChallenge[];\n    if (!activityResult.error) setActivities((activityResult.data || []) as unknown as RoomActivity[]);
     setChallenges(next);
     for (const challenge of next) {
       const previousStatus = knownStatuses.current[challenge.id];
@@ -117,6 +122,72 @@ export default function GameRoomsScreen() {
     } catch (e: any) {
       setError(e?.message || "Could not join the room.");
     } finally { setBusy(false); }
+  }
+
+  async function createActivityInvitation(userId: string) {
+    if (!supabase || !session || busy || !roomGame(selectedGameCode)) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { data, error: e } = await supabase.rpc("create_game_activity", {
+        p_room_session_id: session.id,
+        p_game_code: selectedGameCode,
+        p_session_model: "shared_match",
+        p_play_mode: "head_to_head",
+        p_participant_ids: [currentUserId, userId],
+        p_settings: selectedGameCode === "word_chain" ? { match_duration_seconds: 300 } : {},
+      });
+      if (e) throw e;
+      const result = data as unknown as { activity_id: string };
+      const { error: representationError } = await supabase.rpc("confirm_game_activity_representation", {
+        p_activity_id: result.activity_id, p_scope: "none", p_entity_id: null,
+      });
+      if (representationError) throw representationError;
+      setNotice("Activity invitation created. Both players must accept or confirm their choices and readiness before a launch can be added.");
+      await loadRoom(session.id);
+    } catch (e: any) { setError(e?.message || "Could not create the activity invitation. The generic activity migration must be deployed first."); }
+    finally { setBusy(false); }
+  }
+
+  async function respondToActivity(activityId: string, accept: boolean) {
+    if (!supabase || !session || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: e } = await supabase.rpc("respond_game_activity_invitation", { p_activity_id: activityId, p_accept: accept });
+      if (e) throw e;
+      if (accept) {
+        const { error: representationError } = await supabase.rpc("confirm_game_activity_representation", {
+          p_activity_id: activityId, p_scope: "none", p_entity_id: null,
+        });
+        if (representationError) throw representationError;
+      }
+      setNotice(accept ? "Invitation accepted. You have confirmed casual, unrepresented play." : "Invitation declined.");
+      await loadRoom(session.id);
+    } catch (e: any) { setError(e?.message || "Could not respond to the activity invitation."); }
+    finally { setBusy(false); }
+  }
+
+  async function setActivityReady(activityId: string, ready: boolean) {
+    if (!supabase || !session || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: e } = await supabase.rpc("set_game_activity_ready", { p_activity_id: activityId, p_ready: ready });
+      if (e) throw e;
+      setNotice(ready ? "You are marked ready." : "Your readiness was withdrawn.");
+      await loadRoom(session.id);
+    } catch (e: any) { setError(e?.message || "Could not update readiness."); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelActivity(activityId: string) {
+    if (!supabase || !session || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: e } = await supabase.rpc("cancel_game_activity", { p_activity_id: activityId });
+      if (e) throw e;
+      setNotice("Activity invitation cancelled.");
+      await loadRoom(session.id);
+    } catch (e: any) { setError(e?.message || "Could not cancel the activity."); }
+    finally { setBusy(false); }
   }
 
   async function challengeMember(userId: string) {
@@ -262,6 +333,34 @@ export default function GameRoomsScreen() {
             </Pressable>}
           </View>)}
         </View>
+
+        {activities.length>0 && <View style={s.card}>
+          <Text style={s.heading}>New activity invitations</Text>
+          <Text style={s.muted}>These invitations use the generic activity flow. The game launch step is not yet enabled; the existing Word Chain challenge queue remains available separately.</Text>
+          {activities.map(activity => {
+            const mine = activity.participants.find(p => p.user_id === currentUserId);
+            const invited = mine?.status === "invited";
+            const accepted = mine?.status === "accepted" || mine?.status === "ready";
+            const allAccepted = activity.participants.every(p => ["accepted","ready"].includes(p.status));
+            return <View key={activity.id} style={s.challengeRow}>
+              <Text style={s.memberName}>{roomGame(activity.game_code)?.name ?? activity.game_code} · {activity.status.toUpperCase()}</Text>
+              <Text style={s.muted}>{activity.participants.map(p => p.display_name || "Kimeza member").join(" vs ")}</Text>
+              <Text style={s.muted}>Your representation: {mine?.representation_confirmed ? "Confirmed — " + mine.representation : "Not confirmed"} · Readiness: {mine?.ready ? "Ready" : "Not ready"}</Text>
+              {invited && <View style={s.actions}>
+                <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,true)} style={s.primarySmall}><Text style={s.primaryText}>Accept</Text></Pressable>
+                <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,false)} style={s.secondarySmall}><Text style={s.secondaryText}>Decline</Text></Pressable>
+              </View>}
+              {accepted && !mine?.representation_confirmed && <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,true)} style={s.secondary}>
+                <Text style={s.secondaryText}>Confirm casual representation</Text>
+              </Pressable>}
+              {accepted && mine?.representation_confirmed && <Pressable disabled={busy||!allAccepted} onPress={()=>void setActivityReady(activity.id,!mine?.ready)} style={[s.secondary,(busy||!allAccepted)&&s.disabled]}>
+                <Text style={s.secondaryText}>{mine?.ready ? "Not ready" : "I am ready"}</Text>
+              </Pressable>}
+              {activity.created_by===currentUserId && ["pending","accepted"].includes(activity.status) &&
+                <Pressable disabled={busy} onPress={()=>void cancelActivity(activity.id)} style={s.closeButton}><Text style={s.closeText}>Cancel invitation</Text></Pressable>}
+            </View>;
+          })}
+        </View>}
 
         {pendingForMe.length>0 && <View style={s.card}>
           <Text style={s.heading}>Challenges for you</Text>
