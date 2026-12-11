@@ -8,7 +8,7 @@ import { INITIAL_GAME_CONFIGURATIONS, isGameConfigurationLaunchable } from "../.
 
 type LaunchResult = { launched?: boolean; reason?: string; match_id?: string; room_code?: string };
 type RoomActivity = {
-  id: string; game_code: string; status: string; created_by: string;
+  id: string; game_code: string; status: string; created_by: string; match_id?: string | null;
   participants: Array<{ id: string; user_id: string; display_name: string | null; status: string;
     representation: string; represented_entity_id: string | null; representation_confirmed: boolean; ready: boolean }>;
 };
@@ -195,6 +195,24 @@ export default function GameRoomsScreen() {
     finally { setBusy(false); }
   }
 
+  async function launchActivity(activityId: string) {
+    if (!supabase || !session || busy || launchBusyId) return;
+    setLaunchBusyId(activityId); setError(""); setNotice("");
+    try {
+      const { data, error: e } = await supabase.rpc("launch_game_activity", { p_activity_id: activityId });
+      if (e) throw e;
+      const result = data as unknown as { launched: boolean; match_id: string; game_code: string };
+      if (!result?.launched || !result.match_id) throw new Error("The server did not return a launched match.");
+      const game = roomGame(result.game_code);
+      if (!game) throw new Error("This game's play screen is not configured yet.");
+      setNotice("Match launched. Opening the game…");
+      router.replace({ pathname: game.route as never, params: { room: result.match_id } });
+    } catch (e: any) {
+      setError(e?.message || "Could not launch the activity.");
+      await loadRoom(session.id);
+    } finally { setLaunchBusyId(""); }
+  }
+
   async function cancelActivity(activityId: string) {
     if (!supabase || !session || busy) return;
     setBusy(true); setError(""); setNotice("");
@@ -353,13 +371,15 @@ export default function GameRoomsScreen() {
 
         {activities.length>0 && <View style={s.card}>
           <Text style={s.heading}>New activity invitations</Text>
-          <Text style={s.muted}>These invitations use the generic activity flow. The game launch step is not yet enabled; the existing Word Chain challenge queue remains available separately.</Text>
+          <Text style={s.muted}>Accept the invitation, confirm your representation and mark yourself ready. The activity creator can launch once every player is ready.</Text>
           {activities.map(activity => {
             const mine = activity.participants.find(p => p.user_id === currentUserId);
             const invited = mine?.status === "invited";
             const accepted = mine?.status === "accepted" || mine?.status === "ready";
             const allAccepted = activity.participants.every(p => ["accepted","ready"].includes(p.status));
             const allConfirmed = activity.participants.every(p => p.representation_confirmed);
+            const allReady = activity.participants.every(p => p.ready && ["ready","accepted"].includes(p.status));
+            const launchable = activity.status === "accepted" && allAccepted && allConfirmed && allReady;
             return <View key={activity.id} style={s.challengeRow}>
               <Text style={s.memberName}>{roomGame(activity.game_code)?.name ?? activity.game_code} · {activity.status.toUpperCase()}</Text>
               <Text style={s.muted}>{activity.participants.map(p => p.display_name || "Kimeza member").join(" vs ")}</Text>
@@ -374,6 +394,15 @@ export default function GameRoomsScreen() {
               {accepted && mine?.representation_confirmed && <Pressable disabled={busy||!allAccepted||!allConfirmed} onPress={()=>void setActivityReady(activity.id,!mine?.ready)} style={[s.secondary,(busy||!allAccepted||!allConfirmed)&&s.disabled]}>
                 <Text style={s.secondaryText}>{!allConfirmed ? "Waiting for representation confirmations" : mine?.ready ? "Not ready" : "I am ready"}</Text>
               </Pressable>}
+              {activity.created_by===currentUserId && launchable &&
+                <Pressable disabled={busy||launchBusyId===activity.id} onPress={()=>void launchActivity(activity.id)} style={[s.primary, (busy||launchBusyId===activity.id)&&s.disabled]}>
+                  <Text style={s.primaryText}>{launchBusyId===activity.id ? "Launching…" : "Launch match"}</Text>
+                </Pressable>}
+              {activity.status==="in_progress" && activity.match_id &&
+                <Pressable onPress={()=>{
+                  const game=roomGame(activity.game_code);
+                  if(game) router.push({pathname:game.route as never,params:{room:activity.match_id!}});
+                }} style={s.secondary}><Text style={s.secondaryText}>Open launched match</Text></Pressable>}
               {activity.created_by===currentUserId && ["pending","accepted"].includes(activity.status) &&
                 <Pressable disabled={busy} onPress={()=>void cancelActivity(activity.id)} style={s.closeButton}><Text style={s.closeText}>Cancel invitation</Text></Pressable>}
             </View>;
