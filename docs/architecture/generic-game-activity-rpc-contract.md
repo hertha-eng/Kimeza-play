@@ -2,10 +2,14 @@
 
 ## Status
 
-Design specification only. No RPCs have been deployed or added to the live
-database. This contract targets the additive tables in
-`202612110001_generic_game_activities_foundation.sql` and deliberately leaves
-the current pairwise Word Chain challenge RPCs intact.
+Partially implemented additively in repository migration
+`202612110002_generic_game_activity_invitation_rpcs.sql`. These changes are
+not deployed to the live database. The first backend slice adds an internal
+game configuration registry plus authenticated RPCs for activity creation,
+invitation response, readiness, representation confirmation, caller-filtered
+activity reads and creator cancellation. The existing pairwise Word Chain
+challenge RPCs and fellowship flows remain untouched. Launch, team assignment,
+independent-solo progress and score settlement remain subsequent phases.
 
 The live project was inspected read-only. It runs PostgreSQL 17 and currently
 has these room structures:
@@ -50,28 +54,26 @@ Do not copy the existing broad SECURITY DEFINER pattern without reviewing each
 function's authorization. Run Supabase security advisors and negative
 authorization tests before release.
 
-## Proposed RPC surface
+## RPC surface and implementation status
 
-All names below are proposed names, not existing database functions. All write
-operations are transactional and derive the acting user from `auth.uid()`.
+All write operations are transactional and derive the acting user from `auth.uid()`. The following first-slice RPCs are implemented in the new migration:
 
 | RPC | Purpose |
 | --- | --- |
-| `create_game_activity` | Create parent activity and participant invitations from active room members. |
-| `respond_game_activity_invitation` | Accept or decline the caller's own invitation. |
-| `withdraw_game_activity_participation` | Withdraw the caller before launch, subject to activity state. |
-| `set_game_activity_ready` | Set readiness for the caller only. |
-| `set_game_activity_teams` | Host/captain assigns a complete, validated team plan before launch. |
-| `confirm_game_activity_representation` | Each participant confirms their own representation and destination. |
-| `launch_game_activity` | Lock the room, validate all launch conditions and atomically launch/queue. |
-| `get_game_activity` | Return an activity view filtered to the caller's permissions. |
+| `create_game_activity` | **Implemented.** Create parent activity and participant invitations from active room players, using the server-side game configuration registry. |
+| `respond_game_activity_invitation` | **Implemented.** Accept or decline the caller's own invitation. |
+| `withdraw_game_activity_participation` | Planned. Withdraw the caller before launch, subject to activity state. |
+| `set_game_activity_ready` | **Implemented.** Set readiness for the caller only. |
+| `set_game_activity_teams` | Planned. Host/captain assigns a complete, validated team plan before launch. |
+| `confirm_game_activity_representation` | **Implemented.** Each participant confirms their own scope; server verifies current Buddy Group/club/zone/district membership. |
+| `launch_game_activity` | Planned. Lock the room, validate all launch conditions and atomically launch/queue. |
+| `get_game_activity` | **Implemented.** Return an activity view only to an invited/participating caller. |
 | `start_independent_solo_session` | Create or resume the caller's private child session. |
 | `save_independent_solo_progress` | Persist only the caller's child-session state. |
 | `complete_independent_solo_session` | Finalize the caller's result once; parent aggregation is idempotent. |
-| `cancel_game_activity` | Host cancels an unlaunched activity; participants cannot rewrite history. |
+| `cancel_game_activity` | **Implemented.** Creator cancels an unlaunched activity; participant rows are withdrawn. |
 
-Do not add these RPCs until the missing universal-room migration history has
-been restored or a verified baseline has been established.
+The universal-room migration history has been restored and clean-replay verified. The new RPC migration is undergoing its own clean-replay CI validation.
 
 ## Creation and invitation rules
 
@@ -176,14 +178,11 @@ before implementation.
 - Test against a clean database replay and a disposable copy of the live
   schema before deployment.
 
-## Blocking prerequisites
+## Remaining prerequisites and next implementation steps
 
-1. Recover the exact SQL for the eleven missing universal-room migrations
-   listed in `universal-room-migration-reconciliation.md`.
-2. Verify that the repository migration history reproduces the current live
-   room schema and function definitions.
-3. Confirm PostgREST exposed schemas and existing grants before finalizing the
-   RPC schema and execution model.
-4. Build the generic RPCs additively, then run authorization, concurrency,
-   scoring and Word Chain regression tests.
-5. Obtain explicit approval before applying any migration to the live project.
+1. Finish clean migration replay for `202612110002` and fix any SQL errors found by CI.
+2. Add SQL-level negative authorization tests for anonymous callers, non-members, watchers, forged participant IDs and cross-user actions.
+3. Implement team assignment and the launch transaction only after reconciling exact active-match semantics and room watcher/player transitions.
+4. Implement independent-solo private progress and idempotent result/score settlement.
+5. Integrate the new activity API into the universal rooms UI without replacing the legacy Word Chain path until parity tests pass.
+6. Obtain explicit approval before applying any migration to the live project.
