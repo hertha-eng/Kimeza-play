@@ -289,6 +289,7 @@ begin
     'configuration_version',a.configuration_version,'rules_version',a.rules_version,
     'settings',a.settings,'created_by',a.created_by,'created_at',a.created_at,
     'accepted_at',a.accepted_at,'launched_at',a.launched_at,'completed_at',a.completed_at,
+    'match_id',(select m.id from public.matches m where m.game_activity_id=a.id),
     'participants',coalesce((
       select jsonb_agg(jsonb_build_object(
         'id',p.id,'user_id',p.user_id,'display_name',pr.display_name,
