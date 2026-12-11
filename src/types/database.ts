@@ -660,6 +660,7 @@ export type Database = {
       set_game_activity_ready: { Args: { p_activity_id: string; p_ready: boolean }; Returns: Json }
       confirm_game_activity_representation: { Args: { p_activity_id: string; p_scope: string; p_entity_id: string | null }; Returns: Json }
       get_game_activity: { Args: { p_activity_id: string }; Returns: Json }
+      list_my_game_room_activities: { Args: { p_room_session_id: string }; Returns: Json }
       cancel_game_activity: { Args: { p_activity_id: string }; Returns: Json }
       create_game_room_session: { Args: { p_title: string; p_expires_minutes?: number }; Returns: Json }
       join_game_room_session: { Args: { p_room_code: string }; Returns: Json }
