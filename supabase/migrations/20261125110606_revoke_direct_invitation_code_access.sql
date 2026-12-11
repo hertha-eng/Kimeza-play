@@ -1,0 +1,1 @@
+REVOKE ALL PRIVILEGES ON TABLE public.club_invitation_codes FROM anon, authenticated;
