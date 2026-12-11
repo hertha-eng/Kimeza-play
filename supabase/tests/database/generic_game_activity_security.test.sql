@@ -48,8 +48,8 @@ select ok(has_function_privilege('authenticated', 'public.cancel_game_activity(u
 select ok(not has_function_privilege('anon', 'public.create_game_activity(uuid,text,text,text,uuid[],jsonb)', 'EXECUTE'), 'anonymous users cannot create activities');
 select ok(not has_function_privilege('anon', 'public.get_game_activity(uuid)', 'EXECUTE'), 'anonymous users cannot retrieve activity details');
 
-select * from finish();
-rollback;
-
 select ok(has_function_privilege('authenticated', 'public.list_my_game_room_activities(uuid)', 'EXECUTE'), 'authenticated room members can list their own activity invitations');
 select ok(not has_function_privilege('anon', 'public.list_my_game_room_activities(uuid)', 'EXECUTE'), 'anonymous users cannot list room activity invitations');
+
+select * from finish();
+rollback;
