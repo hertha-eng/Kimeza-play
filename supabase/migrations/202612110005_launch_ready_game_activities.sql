@@ -152,6 +152,11 @@ begin
   )
   returning * into v_match;
 
+  -- Lock every confirmed destination at launch so it cannot drift mid-match.
+  update public.game_activity_participants
+     set representation_locked_at=coalesce(representation_locked_at,clock_timestamp())
+   where activity_id=p_activity_id;
+
   -- Copy the participant's explicit, previously confirmed destination into
   -- the runtime participant row. Casual play remains destination_scope='none'.
   insert into public.match_participants(
