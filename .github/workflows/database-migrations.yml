@@ -1,0 +1,41 @@
+name: Kimeza database migration replay
+
+on:
+  push:
+    branches: [feature/ludo-no-legal-move]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/database-migrations.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/database-migrations.yml"
+  workflow_dispatch:
+
+jobs:
+  replay:
+    name: Replay all migrations on clean local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start local Supabase services needed for database migrations
+        run: supabase start -x studio,inbucket,storage-api,imgproxy,edge-runtime,logflare,vector
+
+      - name: Replay the complete migration chain on a clean database
+        run: supabase db reset --local
+
+      - name: Confirm local migration history
+        run: supabase migration list --local
+
+      - name: Stop local Supabase services
+        if: always()
+        run: supabase stop --no-backup
