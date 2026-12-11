@@ -105,3 +105,54 @@ a database migration dry run or clean-database replay.
 - Watchers are not silently added as game participants.
 - Score writes must be idempotent and preserve personal history independently
   from organisational score destinations.
+
+## Recovery investigation update (2026-12-11)
+
+A second recovery pass checked the GitHub repository rather than relying only
+on the current working tree:
+
+- The repository has only the `main` and
+  `feature/ludo-no-legal-move` branches.
+- GitHub code search for the first missing migration version
+  (`20261128092716`) and its exact migration name returned no files.
+- GitHub commit search for that migration version returned no matching commit.
+- The current feature branch therefore does not contain a recoverable copy of
+  the eleven SQL files in its visible branch history.
+
+This is not proof that no copy exists elsewhere. The remaining authoritative
+recovery sources are:
+
+1. The original Chromebook checkout, including untracked files, shell history,
+   editor local history and any project backup/archive.
+2. Supabase CLI migration files or deployment working directory used on the
+   machine that applied the migrations.
+3. A source-control commit, pull-request branch, CI artifact or release archive
+   from the earlier repository incarnation.
+4. A database backup or schema export containing the DDL, policies, triggers,
+   indexes, grants and complete function definitions. A schema dump can help
+   reconstruct a verified baseline, but it is not a substitute for the original
+   ordered migration scripts when replay history is required.
+
+### Verified live RPC security snapshot
+
+The live definitions inspected for this audit include
+`create_game_room_session`, `invite_game_room_member`,
+`accept_game_room_invitation` and `launch_next_game_challenge`.
+
+They are all `SECURITY DEFINER`, use an empty `search_path`, and currently
+grant execution to `authenticated` while denying it to `anon`. The inspected
+definitions resolve the acting user with `auth.uid()` and reject unauthenticated
+calls. Preserve this posture in new RPCs; do not copy function bodies blindly.
+
+The database-session settings `pgrst.db_schemas` and
+`pgrst.db_extra_search_path` were not exposed through the read-only SQL
+session (both returned null). The PostgREST exposed-schema configuration must
+therefore be checked in Supabase project API settings or the project's
+configuration source before choosing the final RPC schema.
+
+### Current decision
+
+**Migration recovery remains blocked.** Do not create placeholder SQL files
+with the missing timestamps, mark migrations as applied, or deploy the generic
+activity foundation. The safe next action is to obtain the original migration
+SQL or a verified full schema export from one of the recovery sources above.
