@@ -194,17 +194,19 @@ set search_path = ''
 as $function$
 declare
   v_user uuid := auth.uid();
+  v_activity public.game_activities%rowtype;
   v_participant public.game_activity_participants%rowtype;
 begin
   if v_user is null then raise exception 'Authentication required.'; end if;
   if p_ready is null then raise exception 'Readiness choice is required.'; end if;
+  select * into v_activity from public.game_activities where id=p_activity_id for update;
+  if not found or v_activity.status not in ('pending','accepted') then
+    raise exception 'Readiness is locked for this activity.';
+  end if;
   select * into v_participant from public.game_activity_participants
    where activity_id=p_activity_id and user_id=v_user for update;
   if not found or v_participant.status not in ('accepted','ready') then
     raise exception 'Only an accepted participant can change readiness.';
-  end if;
-  if exists (select 1 from public.game_activities where id=p_activity_id and status not in ('accepted','pending')) then
-    raise exception 'Readiness is locked for this activity.';
   end if;
   update public.game_activity_participants
      set status=case when p_ready then 'ready' else 'accepted' end,
@@ -226,11 +228,16 @@ set search_path = ''
 as $function$
 declare
   v_user uuid := auth.uid();
+  v_activity public.game_activities%rowtype;
   v_participant public.game_activity_participants%rowtype;
   v_valid boolean := false;
 begin
   if v_user is null then raise exception 'Authentication required.'; end if;
-  if p_scope not in ('none','buddy_group','club','zone','district') then raise exception 'Invalid representation scope.'; end if;
+  if p_scope is null or p_scope not in ('none','buddy_group','club','zone','district') then raise exception 'Invalid representation scope.'; end if;
+  select * into v_activity from public.game_activities where id=p_activity_id for update;
+  if not found or v_activity.status not in ('pending','accepted') then
+    raise exception 'Representation is locked for this activity.';
+  end if;
   if (p_scope='none' and p_entity_id is not null) or (p_scope<>'none' and p_entity_id is null) then
     raise exception 'Representation scope and entity do not match.';
   end if;
