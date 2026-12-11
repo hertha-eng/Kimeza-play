@@ -166,6 +166,20 @@ export default function GameRoomsScreen() {
     finally { setBusy(false); }
   }
 
+  async function confirmActivityCasual(activityId: string) {
+    if (!supabase || !session || busy) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const { error: e } = await supabase.rpc("confirm_game_activity_representation", {
+        p_activity_id: activityId, p_scope: "none", p_entity_id: null,
+      });
+      if (e) throw e;
+      setNotice("You confirmed casual play without organisational representation.");
+      await loadRoom(session.id);
+    } catch (e: any) { setError(e?.message || "Could not confirm representation."); }
+    finally { setBusy(false); }
+  }
+
   async function setActivityReady(activityId: string, ready: boolean) {
     if (!supabase || !session || busy) return;
     setBusy(true); setError(""); setNotice("");
@@ -341,7 +355,7 @@ export default function GameRoomsScreen() {
             const mine = activity.participants.find(p => p.user_id === currentUserId);
             const invited = mine?.status === "invited";
             const accepted = mine?.status === "accepted" || mine?.status === "ready";
-            const allAccepted = activity.participants.every(p => ["accepted","ready"].includes(p.status));
+            const allAccepted = activity.participants.every(p => ["accepted","ready"].includes(p.status));\n            const allConfirmed = activity.participants.every(p => p.representation_confirmed);
             return <View key={activity.id} style={s.challengeRow}>
               <Text style={s.memberName}>{roomGame(activity.game_code)?.name ?? activity.game_code} · {activity.status.toUpperCase()}</Text>
               <Text style={s.muted}>{activity.participants.map(p => p.display_name || "Kimeza member").join(" vs ")}</Text>
@@ -353,8 +367,8 @@ export default function GameRoomsScreen() {
               {accepted && !mine?.representation_confirmed && <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,true)} style={s.secondary}>
                 <Text style={s.secondaryText}>Confirm casual representation</Text>
               </Pressable>}
-              {accepted && mine?.representation_confirmed && <Pressable disabled={busy||!allAccepted} onPress={()=>void setActivityReady(activity.id,!mine?.ready)} style={[s.secondary,(busy||!allAccepted)&&s.disabled]}>
-                <Text style={s.secondaryText}>{mine?.ready ? "Not ready" : "I am ready"}</Text>
+              {accepted && mine?.representation_confirmed && <Pressable disabled={busy||!allAccepted||!allConfirmed} onPress={()=>void setActivityReady(activity.id,!mine?.ready)} style={[s.secondary,(busy||!allAccepted||!allConfirmed)&&s.disabled]}>
+                <Text style={s.secondaryText}>{!allConfirmed ? "Waiting for representation confirmations" : mine?.ready ? "Not ready" : "I am ready"}</Text>
               </Pressable>}
               {activity.created_by===currentUserId && ["pending","accepted"].includes(activity.status) &&
                 <Pressable disabled={busy} onPress={()=>void cancelActivity(activity.id)} style={s.closeButton}><Text style={s.closeText}>Cancel invitation</Text></Pressable>}
