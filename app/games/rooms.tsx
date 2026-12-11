@@ -363,8 +363,8 @@ export default function GameRoomsScreen() {
               <Text style={s.memberName}>{member.display_name || "Kimeza member"}{member.user_id===currentUserId?" (You)":""}</Text>
               <Text style={s.muted}>{member.member_role==="player"?"Player":"Watcher"}</Text>
             </View>
-            {member.user_id!==currentUserId && <Pressable disabled={busy||session.status!=="open"} onPress={()=>void challengeMember(member.user_id)} style={[s.smallButton,(busy||session.status!=="open")&&s.disabled]}>
-              <Text style={s.smallButtonText}>Challenge {roomGame(selectedGameCode)?.name ?? "game"}</Text>
+            {member.user_id!==currentUserId && <Pressable disabled={busy||session.status!=="open"} onPress={()=>void createActivityInvitation(member.user_id)} style={[s.smallButton,(busy||session.status!=="open")&&s.disabled]}>
+              <Text style={s.smallButtonText}>Invite to {roomGame(selectedGameCode)?.name ?? "game"}</Text>
             </Pressable>}
           </View>)}
         </View>
