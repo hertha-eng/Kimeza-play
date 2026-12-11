@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(22);
+select plan(24);
 
 select has_table('public', 'game_activity_game_configs', 'server game registry exists');
 select has_table('public', 'game_activities', 'generic activities table exists');
