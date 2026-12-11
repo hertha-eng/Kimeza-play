@@ -5,7 +5,9 @@ on:
     branches: [feature/ludo-no-legal-move]
     paths:
       - "supabase/**"
-      - "src/games/**"\n      - "src/types/**"\n      - "app/games/**"
+      - "src/games/**"
+      - "src/types/**"
+      - "app/games/**"
       - "package.json"
       - "tsconfig.json"
       - ".github/workflows/database-migrations.yml"
@@ -14,6 +16,8 @@ on:
     paths:
       - "supabase/**"
       - "src/games/**"
+      - "src/types/**"
+      - "app/games/**"
       - "package.json"
       - "tsconfig.json"
       - ".github/workflows/database-migrations.yml"
@@ -35,6 +39,9 @@ jobs:
 
       - name: Run game engine and activity contract tests
         run: npm test
+
+      - name: Type-check application and RPC integrations
+        run: npm run typecheck
 
       - name: Set up Supabase CLI
         uses: supabase/setup-cli@v1
