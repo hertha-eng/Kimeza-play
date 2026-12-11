@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(24);
+select plan(26);
 
 select has_table('public', 'game_activity_game_configs', 'server game registry exists');
 select has_table('public', 'game_activities', 'generic activities table exists');
@@ -50,3 +50,6 @@ select ok(not has_function_privilege('anon', 'public.get_game_activity(uuid)', '
 
 select * from finish();
 rollback;
+
+select ok(has_function_privilege('authenticated', 'public.list_my_game_room_activities(uuid)', 'EXECUTE'), 'authenticated room members can list their own activity invitations');
+select ok(not has_function_privilege('anon', 'public.list_my_game_room_activities(uuid)', 'EXECUTE'), 'anonymous users cannot list room activity invitations');
