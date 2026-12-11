@@ -48,6 +48,9 @@ jobs:
       - name: Replay the complete migration chain on a clean database
         run: supabase db reset
 
+      - name: Run database security contract tests
+        run: supabase test db
+
       - name: Confirm local migration history
         run: supabase migration list
 
