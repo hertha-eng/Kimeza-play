@@ -5,7 +5,7 @@ on:
     branches: [feature/ludo-no-legal-move]
     paths:
       - "supabase/**"
-      - "src/games/**"
+      - "src/games/**"\n      - "src/types/**"\n      - "app/games/**"
       - "package.json"
       - "tsconfig.json"
       - ".github/workflows/database-migrations.yml"
