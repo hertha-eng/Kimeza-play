@@ -38,7 +38,7 @@ jobs:
           node-version: 24
 
       - name: Install project dependencies
-        run: npm ci
+        run: npm install --no-package-lock
 
       - name: Run game engine and activity contract tests
         run: npm test
