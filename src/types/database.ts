@@ -662,6 +662,7 @@ export type Database = {
       get_game_activity: { Args: { p_activity_id: string }; Returns: Json }
       list_my_game_room_activities: { Args: { p_room_session_id: string }; Returns: Json }
       cancel_game_activity: { Args: { p_activity_id: string }; Returns: Json }
+      launch_game_activity: { Args: { p_activity_id: string }; Returns: Json }
       create_game_room_session: { Args: { p_title: string; p_expires_minutes?: number }; Returns: Json }
       join_game_room_session: { Args: { p_room_code: string }; Returns: Json }
       invite_game_room_member: { Args: { p_room_session_id: string; p_user_id: string }; Returns: Json }
