@@ -7,6 +7,7 @@ on:
       - "supabase/**"
       - "src/games/**"
       - "package.json"
+      - "tsconfig.json"
       - ".github/workflows/database-migrations.yml"
   pull_request:
     branches: [main]
@@ -14,6 +15,7 @@ on:
       - "supabase/**"
       - "src/games/**"
       - "package.json"
+      - "tsconfig.json"
       - ".github/workflows/database-migrations.yml"
   workflow_dispatch:
 
@@ -40,6 +42,7 @@ jobs:
           version: latest
 
       - name: Start local Supabase services needed for database migrations
+        id: supabase_start
         run: supabase start -x studio,mailpit,storage-api,imgproxy,edge-runtime,logflare,vector
 
       - name: Replay the complete migration chain on a clean database
@@ -49,5 +52,5 @@ jobs:
         run: supabase migration list
 
       - name: Stop local Supabase services
-        if: always()
+        if: always() && steps.supabase_start.outcome == 'success'
         run: supabase stop --no-backup
