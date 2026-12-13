@@ -19,7 +19,7 @@ const ROOM_GAME_OPTIONS = GAME_CATALOG.flatMap((game) => {
     (item.gameCode === "word_chain" && game.id === "word-chain")
   );
   if (!config || !game.route || !isGameConfigurationLaunchable(config)) return [];
-  return [{ gameCode: config.gameCode, name: game.name, route: game.route }];
+  return [{ gameCode: config.gameCode, name: game.name, route: game.route, minPlayers: config.players.minPlayers, maxPlayers: config.players.maxPlayers }];
 });
 
 function roomGame(gameCode: string) {
@@ -38,6 +38,7 @@ export default function GameRoomsScreen() {
   const [selectedGameCode, setSelectedGameCode] = useState(
     ROOM_GAME_OPTIONS[0]?.gameCode ?? ""
   );
+  const [selectedOpponentIds, setSelectedOpponentIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -127,8 +128,15 @@ export default function GameRoomsScreen() {
     } finally { setBusy(false); }
   }
 
-  async function createActivityInvitation(userId: string) {
-    if (!supabase || !session || busy || !roomGame(selectedGameCode)) return;
+  async function createActivityInvitation() {
+    const game = roomGame(selectedGameCode);
+    if (!supabase || !session || busy || !game) return;
+    const participantIds = [currentUserId, ...selectedOpponentIds];
+    if (participantIds.length < game.minPlayers ||
+        (game.maxPlayers !== null && participantIds.length > game.maxPlayers)) {
+      setError(`Select between ${Math.max(0, game.minPlayers - 1)} and ${game.maxPlayers === null ? "the available" : Math.max(0, game.maxPlayers - 1)} other player(s) for this game.`);
+      return;
+    }
     setBusy(true); setError(""); setNotice("");
     try {
       const { data, error: e } = await supabase.rpc("create_game_activity", {
@@ -136,7 +144,7 @@ export default function GameRoomsScreen() {
         p_game_code: selectedGameCode,
         p_session_model: "shared_match",
         p_play_mode: "head_to_head",
-        p_participant_ids: [currentUserId, userId],
+        p_participant_ids: participantIds,
         p_settings: selectedGameCode === "word_chain" ? { match_duration_seconds: 300 } : {},
       });
       if (e) throw e;
@@ -145,7 +153,8 @@ export default function GameRoomsScreen() {
         p_activity_id: result.activity_id, p_scope: "none", p_entity_id: null,
       });
       if (representationError) throw representationError;
-      setNotice("Activity invitation created. Both players must accept or confirm their choices and readiness before a launch can be added.");
+      setSelectedOpponentIds([]);
+      setNotice("Activity invitation created. Every invited player must accept, confirm representation and mark ready before the match can launch.");
       await loadRoom(session.id);
     } catch (e: any) { setError(e?.message || "Could not create the activity invitation. The generic activity migration must be deployed first."); }
     finally { setBusy(false); }
@@ -350,7 +359,7 @@ export default function GameRoomsScreen() {
             <View style={s.gameOptions}>
               {ROOM_GAME_OPTIONS.map(game => (
                 <Pressable key={game.gameCode} disabled={busy || session.status !== "open"}
-                  onPress={() => setSelectedGameCode(game.gameCode)}
+                  onPress={() => { setSelectedGameCode(game.gameCode); setSelectedOpponentIds([]); }}
                   style={[s.gameOption, selectedGameCode === game.gameCode && s.gameOptionSelected]}>
                   <Text style={[s.gameOptionText, selectedGameCode === game.gameCode && s.gameOptionTextSelected]}>{game.name}</Text>
                   <Text style={s.gameOptionMeta}>{selectedGameCode === game.gameCode ? "SELECTED" : "AVAILABLE"}</Text>
@@ -358,15 +367,41 @@ export default function GameRoomsScreen() {
               ))}
             </View>
           )}
-          {members.map(member => <View key={member.user_id} style={s.memberRow}>
-            <View style={s.memberInfo}>
-              <Text style={s.memberName}>{member.display_name || "Kimeza member"}{member.user_id===currentUserId?" (You)":""}</Text>
-              <Text style={s.muted}>{member.member_role==="player"?"Player":"Watcher"}</Text>
-            </View>
-            {member.user_id!==currentUserId && <Pressable disabled={busy||session.status!=="open"} onPress={()=>void createActivityInvitation(member.user_id)} style={[s.smallButton,(busy||session.status!=="open")&&s.disabled]}>
-              <Text style={s.smallButtonText}>Invite to {roomGame(selectedGameCode)?.name ?? "game"}</Text>
-            </Pressable>}
-          </View>)}
+          {members.map(member => {
+            const selected = selectedOpponentIds.includes(member.user_id);
+            const game = roomGame(selectedGameCode);
+            const activePlayer = member.status === "active" && member.member_role === "player";
+            const activePlayerCount = members.filter(item => item.status === "active" && item.member_role === "player").length;
+            const maximumOtherPlayers = game
+              ? Math.max(0, Math.min(game.maxPlayers ?? activePlayerCount, activePlayerCount) - 1)
+              : 0;
+            const selectionFull = selectedOpponentIds.length >= maximumOtherPlayers;
+            return <View key={member.user_id} style={s.memberRow}>
+              <View style={s.memberInfo}>
+                <Text style={s.memberName}>{member.display_name || "Kimeza member"}{member.user_id===currentUserId?" (You)":""}</Text>
+                <Text style={s.muted}>{member.member_role==="player"?"Player":"Watcher"} · {member.status}</Text>
+              </View>
+              {member.user_id!==currentUserId && activePlayer && <Pressable
+                disabled={busy || session.status!=="open" || (!selected && selectionFull)}
+                onPress={() => setSelectedOpponentIds(ids => selected
+                  ? ids.filter(id => id !== member.user_id)
+                  : [...ids, member.user_id])}
+                style={[s.smallButton, selected && s.gameOptionSelected, (busy || session.status!=="open" || (!selected && selectionFull)) && s.disabled]}>
+                <Text style={s.smallButtonText}>{selected ? "Selected" : "Select player"}</Text>
+              </Pressable>}
+            </View>;
+          })}
+          {(() => {
+            const game = roomGame(selectedGameCode);
+            const totalPlayers = selectedOpponentIds.length + 1;
+            const minimumMet = !!game && totalPlayers >= game.minPlayers;
+            const maximumMet = !!game && (game.maxPlayers === null || totalPlayers <= game.maxPlayers);
+            return <Pressable disabled={busy || session.status !== "open" || !minimumMet || !maximumMet}
+              onPress={() => void createActivityInvitation()}
+              style={[s.primary, (busy || session.status !== "open" || !minimumMet || !maximumMet) && s.disabled]}>
+              <Text style={s.primaryText}>Invite selected players ({totalPlayers})</Text>
+            </Pressable>;
+          })()}
         </View>
 
         {activities.length>0 && <View style={s.card}>
