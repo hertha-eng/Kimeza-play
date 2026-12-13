@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   validateCreateGameActivity,
+  getActivityParticipantLimits,
 } from "./activity-contract.ts";
 import {
   WORD_CHAIN_CONFIGURATION,
@@ -132,7 +133,6 @@ test("rejects independent-solo sessions for a game configured only for shared ma
 
 
 test("an unbounded game uses room capacity as its only maximum", async () => {
-  const { getActivityParticipantLimits } = await import("./activity-contract.ts");
   const unbounded = {
     ...WORD_CHAIN_CONFIGURATION,
     players: { ...WORD_CHAIN_CONFIGURATION.players, maxPlayers: null },
