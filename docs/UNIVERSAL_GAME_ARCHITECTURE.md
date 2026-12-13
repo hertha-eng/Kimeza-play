@@ -1,6 +1,6 @@
 # Kimeza Play — Universal Game Platform Architecture
 
-**Status:** Phase 1 foundation  
+**Status:** Phase 1 verified locally; Phase 2 participant-selection foundation added  
 **Scope:** Architecture contract and engine registration foundation  
 **Platform:** Rotary and Rotaract members only
 
@@ -127,7 +127,25 @@ traffic or remove legacy functions as part of the architecture-only foundation.
 - [ ] Run local typecheck and the complete test suite before accepting the phase.
 
 ### Phase 2 — Universal rooms and multiplayer
-- [ ] Support variable participant selection within game and room limits.
+
+The Phase 2 branch now contains the first participant-selection slice. The room
+screen no longer creates an activity from a per-member one-click action: the
+creator selects active room players and submits the complete participant list.
+The selection bounds come from each game's min/max configuration and are
+clamped by the active player capacity of the room. A null game maximum is
+therefore not treated as four; it is bounded only by room capacity.
+
+This is not yet the complete multiplayer phase. The current launchable game
+(Word Chain) remains configured for exactly two players, so the new UI preserves
+that rule today. The eight-player test exercises the generic contract using a
+future-style unbounded multiplayer configuration; it does not make Word Chain
+or Ludo multiplayer or launchable.
+
+- [x] Add a shared effective participant-limit helper (game maximum is clamped by operational room capacity; null game maximum uses room capacity).
+- [x] Add room UI selection for one or more active room players, bounded by the selected game's configuration.
+- [x] Test finite limits, unbounded games, invalid room capacity and an eight-player activity contract.
+- [ ] Run local typecheck and full test suite for the Phase 2 branch.
+- [ ] Verify the participant-selection flow against a deployed Supabase environment.
 - [ ] Unify generic and legacy invitation/challenge entry points.
 - [ ] Complete team assignment, watchers and readiness.
 - [ ] Complete representation selection and server-side locking.
