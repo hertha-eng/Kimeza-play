@@ -58,6 +58,42 @@ export type IndependentSoloSession<TGameState = Record<string, unknown>, TResult
 export type ActivityRoomLimits = { /** Operational room limit; not a game rule or player-count maximum. */ maxActiveMembers: number };
 export type ActivityValidationIssue = { path: string; message: string };
 
+
+/**
+ * Effective participant limits for one activity.
+ *
+ * A game's maximum is a rules constraint; room capacity is an independent
+ * operational constraint. A null game maximum means the room capacity is the
+ * only upper bound. This helper is shared by UI preflight and tests; the
+ * server must continue enforcing the same limits transactionally.
+ */
+export type ActivityParticipantLimits = {
+  minPlayers: number;
+  maxPlayers: number;
+  gameMaxPlayers: number | null;
+  roomCapacity: number;
+  canFitMinimum: boolean;
+};
+
+export function getActivityParticipantLimits(
+  config: GameConfiguration,
+  roomCapacity: number,
+): ActivityParticipantLimits {
+  const safeCapacity = Number.isInteger(roomCapacity) && roomCapacity > 0 ? roomCapacity : 0;
+  const gameMaxPlayers = config.players.maxPlayers;
+  const maxPlayers = gameMaxPlayers === null
+    ? safeCapacity
+    : Math.min(gameMaxPlayers, safeCapacity);
+
+  return {
+    minPlayers: config.players.minPlayers,
+    maxPlayers,
+    gameMaxPlayers,
+    roomCapacity: safeCapacity,
+    canFitMinimum: safeCapacity >= config.players.minPlayers,
+  };
+}
+
 const uniqueNonEmpty = (values: string[]) =>
   values.every((value) => typeof value === "string" && value.trim().length > 0) && new Set(values).size === values.length;
 
