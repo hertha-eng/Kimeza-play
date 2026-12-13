@@ -167,3 +167,22 @@ test("invalid operational capacity safely permits no additional players", async 
     assert.equal(limits.canFitMinimum, false);
   }
 });
+
+
+test("activity validation accepts more than four players when a game has no fixed maximum", () => {
+  const unbounded = {
+    ...WORD_CHAIN_CONFIGURATION,
+    players: { ...WORD_CHAIN_CONFIGURATION.players, maxPlayers: null, supportedModes: ["multiplayer"] },
+  };
+  const participants = Array.from({ length: 8 }, (_, index) => ({
+    userId: `player-${index + 1}`,
+    representation: { scope: "none", entityId: null, confirmed: true },
+  }));
+  const issues = validate(
+    makeInput({ playMode: "multiplayer", participants }),
+    unbounded,
+    participants.map((participant) => participant.userId),
+    { maxActiveMembers: 12 },
+  );
+  assert.deepEqual(issues, []);
+});
