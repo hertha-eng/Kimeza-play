@@ -129,3 +129,41 @@ test("rejects independent-solo sessions for a game configured only for shared ma
   const input = makeInput({ sessionModel: "independent_solo" });
   assert.ok(validate(input).some((issue) => issue.path === "sessionModel"));
 });
+
+
+test("an unbounded game uses room capacity as its only maximum", async () => {
+  const { getActivityParticipantLimits } = await import("./activity-contract.ts");
+  const unbounded = {
+    ...WORD_CHAIN_CONFIGURATION,
+    players: { ...WORD_CHAIN_CONFIGURATION.players, maxPlayers: null },
+  };
+  assert.deepEqual(getActivityParticipantLimits(unbounded, 12), {
+    minPlayers: 2,
+    maxPlayers: 12,
+    gameMaxPlayers: null,
+    roomCapacity: 12,
+    canFitMinimum: true,
+  });
+});
+
+test("finite game limits are clamped by operational room capacity", async () => {
+  const { getActivityParticipantLimits } = await import("./activity-contract.ts");
+  const fourPlayerGame = {
+    ...WORD_CHAIN_CONFIGURATION,
+    players: { ...WORD_CHAIN_CONFIGURATION.players, minPlayers: 2, maxPlayers: 4 },
+  };
+  assert.equal(getActivityParticipantLimits(fourPlayerGame, 12).maxPlayers, 4);
+  assert.equal(getActivityParticipantLimits(fourPlayerGame, 3).maxPlayers, 3);
+  assert.equal(getActivityParticipantLimits(fourPlayerGame, 3).canFitMinimum, true);
+  assert.equal(getActivityParticipantLimits(fourPlayerGame, 1).canFitMinimum, false);
+});
+
+test("invalid operational capacity safely permits no additional players", async () => {
+  const { getActivityParticipantLimits } = await import("./activity-contract.ts");
+  for (const capacity of [0, -1, 1.5, Number.NaN]) {
+    const limits = getActivityParticipantLimits(WORD_CHAIN_CONFIGURATION, capacity);
+    assert.equal(limits.roomCapacity, 0);
+    assert.equal(limits.maxPlayers, 0);
+    assert.equal(limits.canFitMinimum, false);
+  }
+});
