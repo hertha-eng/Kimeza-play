@@ -123,9 +123,8 @@ traffic or remove legacy functions as part of the architecture-only foundation.
 - [x] Add one central engine registry.
 - [x] Add registry validation and tests.
 - [x] Document universal versus game-specific responsibilities.
-- [ ] Adapt Word Chain and Ludo to the contract.
-- [ ] Register implemented engines at application startup.
-- [ ] Verify local typecheck and complete test suite.
+- [x] Add registry validation tests and include them in the npm test suite.
+- [ ] Run local typecheck and the complete test suite before accepting the phase.
 
 ### Phase 2 — Universal rooms and multiplayer
 - [ ] Support variable participant selection within game and room limits.
@@ -153,6 +152,7 @@ traffic or remove legacy functions as part of the architecture-only foundation.
 - [ ] Verify organisational attribution and transfer behaviour.
 
 ### Phase 6 — Game integration and testing
+- [ ] Adapt Word Chain and Ludo to the contract and register them at application startup.
 - [ ] Complete Word Chain and Ludo against the shared framework.
 - [ ] Add standard contract tests every engine must pass.
 - [ ] Add game-specific rules tests.
