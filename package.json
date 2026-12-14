@@ -11,8 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test:ludo": "node --test src/games/ludo-engine.test.mjs",
     "test:activity": "node --test src/games/activity-contract.test.mjs",
-    "test": "npm run test:ludo && npm run test:activity && npm run test:architecture",
-    "test:architecture": "node --test src/games/engine-registry.test.mjs"
+    "test": "npm run test:ludo && npm run test:activity && npm run test:room-capacity && npm run test:architecture",
+    "test:architecture": "node --test src/games/engine-registry.test.mjs",
+    "test:room-capacity": "node --test src/games/room-capacity.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.0",
