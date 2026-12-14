@@ -28,6 +28,12 @@ begin
   if not found or v_activity.status not in ('pending','accepted') then
     raise exception 'Readiness is locked for this activity.';
   end if;
+  if not exists (
+    select 1 from public.game_room_sessions r
+     where r.id=v_activity.room_session_id
+       and r.status='open'
+       and (r.expires_at is null or r.expires_at > clock_timestamp())
+  ) then raise exception 'The activity room is closed or expired.'; end if;
 
   select * into v_participant
     from public.game_activity_participants
