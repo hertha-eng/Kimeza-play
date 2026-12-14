@@ -82,3 +82,8 @@ test("uses separate insert and update triggers to pin activity engine versions",
   assert.match(migration, /before update of engine_version on public\.game_activities/i);
   assert.doesNotMatch(migration, /before insert or update of engine_version on public\.game_activities/i);
 });
+
+test("completes every activity participant when a generic match ends", () => {
+  assert.match(migration, /update public\.game_activity_participants[\s\S]*?set status = 'completed'[\s\S]*?where activity_id = v_match\.game_activity_id/i);
+  assert.match(migration, /update public\.game_activities[\s\S]*?set status = 'completed'/i);
+});
