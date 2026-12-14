@@ -56,9 +56,9 @@ Implemented in branch:
 - Tests cover finite/unbounded limits, invalid capacity, and an eight-player generic activity contract.
 - Word Chain remains 2-player; the eight-player test does not make Word Chain or Ludo multiplayer.
 
-**Local verification status:** User ran `npm run typecheck` and it returned without TypeScript errors. The last shared terminal output ended immediately after `npm test`; no test results were supplied. Do not mark Phase 2 tests as passed until the complete output is reviewed.
+**Local verification status:** User previously ran `npm run typecheck` and it returned without TypeScript errors. The last shared terminal output showed `npm test` followed immediately by the shell prompt, with no test summary. Do not mark Phase 2 tests as passed until the command is rerun and its output reviewed. The representation-selection correction also requires fresh local checks.
 
-**Known Phase 2 defect to fix:** `app/games/rooms.tsx` calls `confirm_game_activity_representation` with scope `none` automatically after activity creation and after invitation acceptance. This silently confirms casual play, violating the explicit-choice rule. Replace this with a real participant representation-selection flow. Each participant must choose their own representation; never allow the creator to choose for another participant. Use server-side membership verification already present in `confirm_game_activity_representation`.
+**Representation-selection correction implemented on the Phase 2 branch:** `app/games/rooms.tsx` no longer confirms casual play during activity creation or invitation acceptance. Each accepted participant is shown their own eligible choices: casual/unrepresented, active Buddy Groups, their approved club, the approved zone containing that club, and the approved district containing that zone. The participant confirms their own choice; the existing server RPC validates membership and launch locks the destination. This is implemented in GitHub but awaits local typecheck, automated tests, and live end-to-end verification.
 
 Other Phase 2 tasks:
 - Complete representation selection UX for casual, Buddy Group, club, zone, and district.
