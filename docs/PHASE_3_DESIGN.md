@@ -1,6 +1,6 @@
 # Kimeza Play — Phase 3 Design Decisions
 
-**Status:** Design baseline approved for implementation planning; no runtime code or database migration deployed  
+**Status:** Capacity-policy helper and automated tests committed; local verification pending; no room/runtime database migration deployed  
 **Branch:** `feature/universal-game-architecture-phase-3`
 
 ## 1. Player-count model: three independent limits
@@ -103,7 +103,19 @@ The client-side engine registry is a lookup and presentation aid, not a security
 
 The client must not submit authoritative initial state, arbitrary next state, winner, score, or representation destination. The live Supabase project currently has one Edge Function (`word-chain-dictionary`) and no generic game-runtime Edge Function. The final trusted execution location (Edge Function, secured database RPC, or a carefully split combination) must be selected after reviewing the current Word Chain server path, database transaction needs, and available runtime constraints. Preserve the legacy Word Chain state shape and RPCs until the generic adapter path passes compatibility and regression tests.
 
-## 7. Phase 3 implementation order and gates
+## 7. Initial Phase 3 code slice
+
+Implemented in this branch:
+- `src/games/room-capacity.ts` defines requested room-capacity validation against a supplied platform ceiling.
+- It counts active player members separately from watchers, invited members and departed members.
+- It calculates effective activity limits from room capacity, game-rule maximum and an optional lower game operational ceiling.
+- It preflights watcher-to-player promotion and rejects promotion when no player slot remains.
+- `src/games/room-capacity.test.mjs` covers large room capacities, finite/unbounded games, game operational ceilings, active-player counting, promotion/demotion and invalid inputs.
+- `npm test` now includes the room-capacity test file.
+
+These are pure client-side policy helpers and test fixtures, not server authorization. The local TypeScript check and complete test suite must be run before this slice is considered verified. No database migration, live RPC replacement, or Edge Function deployment has been made.
+
+## 8. Phase 3 implementation order and gates
 
 1. Inspect room creation/join/invitation/role-transition RPCs and the current deployed server-function layout.
 3. Define and test a pure capacity-policy helper covering finite and unbounded games, large player counts, watchers, invalid values and game-specific operational ceilings.
