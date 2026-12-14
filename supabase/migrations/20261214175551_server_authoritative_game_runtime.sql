@@ -260,6 +260,8 @@ declare
   v_participant public.match_participants%rowtype;
   v_award jsonb;
   v_award_user uuid;
+  v_winner_user uuid;
+  v_winner_users uuid[] := array[]::uuid[];
   v_points numeric;
   v_awarded_users uuid[] := array[]::uuid[];
   v_new_revision bigint;
@@ -358,6 +360,30 @@ begin
   select count(*) into v_participant_count
     from public.match_participants mp
    where mp.match_id = p_match_id;
+
+  if p_result is not null then
+    if p_result->>'outcome' = 'win'
+       and jsonb_array_length(p_result->'winnerUserIds') = 0 then
+      raise exception 'A win result must identify at least one winner.';
+    end if;
+
+    for v_winner_user in
+      select value::uuid
+        from jsonb_array_elements_text(p_result->'winnerUserIds')
+    loop
+      if v_winner_user = any(v_winner_users) then
+        raise exception 'A winner may only appear once in the result.';
+      end if;
+      if not exists (
+        select 1 from public.match_participants mp
+         where mp.match_id = p_match_id
+           and mp.user_id = v_winner_user
+      ) then
+        raise exception 'A result winner must be a participant in this match.';
+      end if;
+      v_winner_users := array_append(v_winner_users, v_winner_user);
+    end loop;
+  end if;
 
   v_award_count := jsonb_array_length(p_score_awards);
   if p_result is not null and v_award_count <> v_participant_count then
