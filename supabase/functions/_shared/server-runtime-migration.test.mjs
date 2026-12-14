@@ -69,3 +69,10 @@ test("keeps server randomness private and exposes seed retrieval only to service
   assert.match(migration, /grant execute on function public\.get_server_game_random_seed\(uuid\) to service_role/i);
   assert.match(migration, /revoke all on function public\.get_server_game_random_seed\(uuid\) from public, anon, authenticated/i);
 });
+
+test("rejects terminal winners who are not match participants", () => {
+  assert.match(migration, /A win result must identify at least one winner/i);
+  assert.match(migration, /A winner may only appear once in the result/i);
+  assert.match(migration, /A result winner must be a participant in this match/i);
+  assert.match(migration, /jsonb_array_elements_text\(p_result->'winnerUserIds'\)/i);
+});
