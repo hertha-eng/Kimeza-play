@@ -168,6 +168,67 @@ create trigger game_action_events_immutable
   before update or delete on private.game_action_events
   for each row execute function private.reject_game_action_event_mutation();
 
+-- Random seeds are server-only inputs. Never place them in game_state,
+-- which may be visible to participating clients.
+create table if not exists private.game_runtime_secrets (
+  match_id uuid primary key references public.matches(id) on delete restrict,
+  random_seed text not null check (length(random_seed) >= 32),
+  created_at timestamptz not null default clock_timestamp()
+);
+
+alter table private.game_runtime_secrets enable row level security;
+revoke all on private.game_runtime_secrets from public, anon, authenticated, service_role;
+
+create or replace function private.create_game_runtime_secret()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.game_activity_id is not null
+     and new.game_code <> 'word_chain'
+     and new.engine_version is not null then
+    insert into private.game_runtime_secrets(match_id, random_seed)
+    values(new.id, encode(extensions.gen_random_bytes(32), 'hex'));
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.create_game_runtime_secret() from public, anon, authenticated, service_role;
+
+drop trigger if exists match_runtime_secret_create on public.matches;
+create trigger match_runtime_secret_create
+  after insert on public.matches
+  for each row execute function private.create_game_runtime_secret();
+
+create or replace function public.get_server_game_random_seed(p_match_id uuid)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_seed text;
+begin
+  select s.random_seed into v_seed
+    from private.game_runtime_secrets s
+    join public.matches m on m.id = s.match_id
+   where s.match_id = p_match_id
+     and m.game_activity_id is not null
+     and m.game_code <> 'word_chain'
+     and m.engine_version is not null;
+  if not found then
+    raise exception 'No server runtime seed is available for this match.';
+  end if;
+  return v_seed;
+end;
+$function$;
+
+revoke all on function public.get_server_game_random_seed(uuid) from public, anon, authenticated;
+grant execute on function public.get_server_game_random_seed(uuid) to service_role;
+
 comment on table private.game_action_events is
   'Append-only canonical action history for generic server-authoritative matches. Never used by legacy Word Chain.';
 
