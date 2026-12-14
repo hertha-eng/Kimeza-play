@@ -95,6 +95,8 @@ export type GameRoomSession = {
   expires_at: string | null;
   created_at: string;
   closed_at: string | null;
+  max_members: number;
+  max_active_players: number;
   members: GameRoomMember[];
 };
 
