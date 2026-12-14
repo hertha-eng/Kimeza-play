@@ -49,3 +49,16 @@ test("restricts the atomic commit RPC to service_role", () => {
   assert.match(migration, /grant execute on function public\.commit_server_game_action\([\s\S]*?\) to service_role/i);
   assert.match(migration, /security definer\s+set search_path = ''/i);
 });
+
+test("pins engine versions at activity creation and match launch", () => {
+  assert.match(migration, /alter table public\.game_activity_game_configs[\s\S]*?add column if not exists engine_version text/i);
+  assert.match(migration, /private\.pin_game_activity_engine_version/i);
+  assert.match(migration, /private\.pin_match_engine_version/i);
+  assert.match(migration, /Pinned match engine and rules versions are immutable/i);
+});
+
+test("requires a complete score award for every player at match completion", () => {
+  assert.match(migration, /v_award_count <> v_participant_count/i);
+  assert.match(migration, /A terminal score award is required for every match participant/i);
+  assert.match(migration, /jsonb_typeof\(v_award->'points'\) is distinct from 'number'/i);
+});
