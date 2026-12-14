@@ -12,6 +12,11 @@ type RoomActivity = {
   participants: Array<{ id: string; user_id: string; display_name: string | null; status: string;
     representation: string; represented_entity_id: string | null; representation_confirmed: boolean; ready: boolean }>;
 };
+type RepresentationOption = {
+  scope: "none" | "buddy_group" | "club" | "zone" | "district";
+  entityId: string | null;
+  label: string;
+};
 
 const ROOM_GAME_OPTIONS = GAME_CATALOG.flatMap((game) => {
   const config = Object.values(INITIAL_GAME_CONFIGURATIONS).find((item) =>
@@ -39,6 +44,10 @@ export default function GameRoomsScreen() {
     ROOM_GAME_OPTIONS[0]?.gameCode ?? ""
   );
   const [selectedOpponentIds, setSelectedOpponentIds] = useState<string[]>([]);
+  const [representationOptions, setRepresentationOptions] = useState<RepresentationOption[]>([
+    { scope: "none", entityId: null, label: "Casual / unrepresented" },
+  ]);
+  const [representationLoading, setRepresentationLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -87,6 +96,71 @@ export default function GameRoomsScreen() {
     });
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => {
+    if (!supabase || !currentUserId) return;
+    let alive = true;
+    const loadOptions = async () => {
+      setRepresentationLoading(true);
+      try {
+        const [membershipResult, buddyMembershipResult] = await Promise.all([
+          supabase.from("club_memberships").select("club_id").eq("user_id", currentUserId).eq("status", "active"),
+          supabase.from("buddy_group_members").select("buddy_group_id").eq("user_id", currentUserId).eq("status", "active"),
+        ]);
+        if (membershipResult.error) throw membershipResult.error;
+        if (buddyMembershipResult.error) throw buddyMembershipResult.error;
+
+        const clubIds = [...new Set((membershipResult.data ?? []).map(row => row.club_id))];
+        const buddyGroupIds = [...new Set((buddyMembershipResult.data ?? []).map(row => row.buddy_group_id))];
+        const options: RepresentationOption[] = [
+          { scope: "none", entityId: null, label: "Casual / unrepresented" },
+        ];
+
+        if (buddyGroupIds.length) {
+          const { data, error: groupError } = await supabase.from("buddy_groups")
+            .select("id,name").in("id", buddyGroupIds).order("name");
+          if (groupError) throw groupError;
+          for (const group of (data ?? []) as Array<{ id: string; name: string }>) {
+            options.push({ scope: "buddy_group", entityId: group.id, label: `Buddy Group · ${group.name}` });
+          }
+        }
+
+        if (clubIds.length) {
+          const { data, error: clubError } = await supabase.from("clubs")
+            .select("id,name,zone_id").in("id", clubIds).eq("status", "approved").order("name");
+          if (clubError) throw clubError;
+          const clubs = (data ?? []) as Array<{ id: string; name: string; zone_id: string }>;
+          for (const club of clubs) options.push({ scope: "club", entityId: club.id, label: `Club · ${club.name}` });
+
+          const zoneIds = [...new Set(clubs.map(club => club.zone_id))];
+          if (zoneIds.length) {
+            const { data: zoneData, error: zoneError } = await supabase.from("zones")
+              .select("id,name,district_id").in("id", zoneIds).eq("status", "approved").order("name");
+            if (zoneError) throw zoneError;
+            const zones = (zoneData ?? []) as Array<{ id: string; name: string; district_id: string }>;
+            for (const zone of zones) options.push({ scope: "zone", entityId: zone.id, label: `Zone · ${zone.name}` });
+
+            const districtIds = [...new Set(zones.map(zone => zone.district_id))];
+            if (districtIds.length) {
+              const { data: districtData, error: districtError } = await supabase.from("districts")
+                .select("id,name").in("id", districtIds).eq("status", "approved").order("name");
+              if (districtError) throw districtError;
+              for (const district of (districtData ?? []) as Array<{ id: string; name: string }>) {
+                options.push({ scope: "district", entityId: district.id, label: `District · ${district.name}` });
+              }
+            }
+          }
+        }
+        if (alive) setRepresentationOptions(options);
+      } catch (e: any) {
+        if (alive) setError(e?.message || "Could not load your eligible representation options.");
+      } finally {
+        if (alive) setRepresentationLoading(false);
+      }
+    };
+    void loadOptions();
+    return () => { alive = false; };
+  }, [currentUserId]);
 
   useEffect(() => {
     if (!params.room) return;
@@ -148,11 +222,6 @@ export default function GameRoomsScreen() {
         p_settings: selectedGameCode === "word_chain" ? { match_duration_seconds: 300 } : {},
       });
       if (e) throw e;
-      const result = data as unknown as { activity_id: string };
-      const { error: representationError } = await supabase.rpc("confirm_game_activity_representation", {
-        p_activity_id: result.activity_id, p_scope: "none", p_entity_id: null,
-      });
-      if (representationError) throw representationError;
       setSelectedOpponentIds([]);
       setNotice("Activity invitation created. Every invited player must accept, confirm representation and mark ready before the match can launch.");
       await loadRoom(session.id);
@@ -166,29 +235,25 @@ export default function GameRoomsScreen() {
     try {
       const { error: e } = await supabase.rpc("respond_game_activity_invitation", { p_activity_id: activityId, p_accept: accept });
       if (e) throw e;
-      if (accept) {
-        const { error: representationError } = await supabase.rpc("confirm_game_activity_representation", {
-          p_activity_id: activityId, p_scope: "none", p_entity_id: null,
-        });
-        if (representationError) throw representationError;
-      }
-      setNotice(accept ? "Invitation accepted. You have confirmed casual, unrepresented play." : "Invitation declined.");
+      setNotice(accept ? "Invitation accepted. Please choose and confirm your representation before marking ready." : "Invitation declined.");
       await loadRoom(session.id);
     } catch (e: any) { setError(e?.message || "Could not respond to the activity invitation."); }
     finally { setBusy(false); }
   }
 
-  async function confirmActivityCasual(activityId: string) {
+  async function confirmActivityRepresentation(activityId: string, option: RepresentationOption) {
     if (!supabase || !session || busy) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const { error: e } = await supabase.rpc("confirm_game_activity_representation", {
-        p_activity_id: activityId, p_scope: "none", p_entity_id: null,
+        p_activity_id: activityId,
+        p_scope: option.scope,
+        p_entity_id: option.entityId,
       });
       if (e) throw e;
-      setNotice("You confirmed casual play without organisational representation.");
+      setNotice(`Representation confirmed: ${option.label}. This choice will be locked when the match launches.`);
       await loadRoom(session.id);
-    } catch (e: any) { setError(e?.message || "Could not confirm representation."); }
+    } catch (e: any) { setError(e?.message || "Could not confirm representation. The server checks your active membership."); }
     finally { setBusy(false); }
   }
 
@@ -423,9 +488,19 @@ export default function GameRoomsScreen() {
                 <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,true)} style={s.primarySmall}><Text style={s.primaryText}>Accept</Text></Pressable>
                 <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,false)} style={s.secondarySmall}><Text style={s.secondaryText}>Decline</Text></Pressable>
               </View>}
-              {accepted && !mine?.representation_confirmed && <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,true)} style={s.secondary}>
-                <Text style={s.secondaryText}>Confirm casual representation</Text>
-              </Pressable>}
+              {accepted && !mine?.representation_confirmed && <View style={s.representationPanel}>
+                <Text style={s.fieldLabel}>CHOOSE YOUR REPRESENTATION</Text>
+                <Text style={s.muted}>This choice belongs to your account. Select one option; the server will verify your membership. Casual play earns no organisational leaderboard points.</Text>
+                {representationLoading ? <Text style={s.muted}>Loading your eligible groups and organisations…</Text> :
+                  <View style={s.gameOptions}>
+                    {representationOptions.map(option => <Pressable key={`${option.scope}:${option.entityId ?? "none"}`}
+                      disabled={busy} onPress={()=>void confirmActivityRepresentation(activity.id,option)}
+                      style={[s.gameOption,busy&&s.disabled]}>
+                      <Text style={s.gameOptionText}>{option.label}</Text>
+                      <Text style={s.gameOptionMeta}>CONFIRM THIS CHOICE</Text>
+                    </Pressable>)}
+                  </View>}
+              </View>}
               {accepted && mine?.representation_confirmed && <Pressable disabled={busy||!allAccepted||!allConfirmed} onPress={()=>void setActivityReady(activity.id,!mine?.ready)} style={[s.secondary,(busy||!allAccepted||!allConfirmed)&&s.disabled]}>
                 <Text style={s.secondaryText}>{!allConfirmed ? "Waiting for representation confirmations" : mine?.ready ? "Not ready" : "I am ready"}</Text>
               </Pressable>}
@@ -515,6 +590,7 @@ const s=StyleSheet.create({
   heroMeta:{color:"#C2D3C8",fontSize:11,marginTop:6},
   memberRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12,borderTopWidth:1,borderTopColor:"#EFF2EF",paddingVertical:11,marginTop:8},
   memberInfo:{flex:1},
+  representationPanel:{backgroundColor:"#F8FAF8",borderWidth:1,borderColor:"#DCE5DE",borderRadius:11,padding:12,marginTop:10},
   memberName:{color:"#153B30",fontWeight:"900"},
   fieldLabel:{color:"#68776F",fontSize:10,fontWeight:"900",letterSpacing:1.2,marginTop:16},
   gameOptions:{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:9},
