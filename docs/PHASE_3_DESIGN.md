@@ -101,7 +101,7 @@ The client-side engine registry is a lookup and presentation aid, not a security
 - Timer/deadline enforcement.
 - Completion and canonical result calculation.
 
-The client must not submit authoritative initial state, arbitrary next state, winner, score, or representation destination. A trusted server-side implementation must be selected after inspecting the current Supabase Edge Function/RPC deployment structure. Preserve the legacy Word Chain state shape and RPCs until the generic adapter path passes compatibility and regression tests.
+The client must not submit authoritative initial state, arbitrary next state, winner, score, or representation destination. The live Supabase project currently has one Edge Function (`word-chain-dictionary`) and no generic game-runtime Edge Function. The final trusted execution location (Edge Function, secured database RPC, or a carefully split combination) must be selected after reviewing the current Word Chain server path, database transaction needs, and available runtime constraints. Preserve the legacy Word Chain state shape and RPCs until the generic adapter path passes compatibility and regression tests.
 
 ## 7. Phase 3 implementation order and gates
 
