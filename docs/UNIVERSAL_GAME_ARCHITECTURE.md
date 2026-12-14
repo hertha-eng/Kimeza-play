@@ -156,7 +156,7 @@ or Ludo multiplayer or launchable.
 - [x] Add room UI selection for one or more active room players, bounded by the selected game's configuration.
 - [x] Test finite limits, unbounded games, invalid operational counts and an eight-player activity contract.
 - [x] Run local typecheck and the full test suite after the Phase 2 lifecycle corrections (32 tests pass).
-- [ ] Add configurable room-member and active-player capacities with authoritative server-side enforcement; current room schema has no capacity columns. Follow the Player Capacity and Participation Model.
+- [ ] Require a valid platform-admin capacity policy (defaults, allowed options and hard safety ceiling) before room creation; add configurable room-member and active-player capacities with authoritative server-side enforcement. Missing/invalid policy must fail closed. Follow the Player Capacity and Participation Model.
 - [ ] Verify the participant-selection flow against a deployed Supabase environment.
 - [ ] Unify generic and legacy invitation/challenge entry points.
 - [ ] Complete team assignment, watchers and readiness.
@@ -166,9 +166,10 @@ or Ludo multiplayer or launchable.
 
 ### Phase 3 — Universal match runtime
 
-First Phase 3 implementation slice (committed; local verification pending):
+First Phase 3 implementation slice (committed and locally verified):
 - Added `src/games/room-capacity.ts` with game-neutral contracts for total room-member capacity, active-player capacity, occupancy snapshots, watcher promotion and safe capacity reductions.
 - Added eight tests in `src/games/room-capacity.test.mjs` and included them in `npm test`.
+- User verified `npm run typecheck` and all 40 tests passed on 2026-12-14.
 - This is a pure TypeScript preflight contract only. It does not yet change the room UI, database schema or server enforcement.
 
 - [ ] Define a trusted server-side engine execution boundary; client-side registry execution must never be authoritative for game actions or results.
