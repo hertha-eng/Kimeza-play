@@ -161,6 +161,11 @@ begin
     raise exception 'The default 100/100 (or your chosen default pair) must also be an approved host option.';
   end if;
 
+  select * into v_old
+  from public.platform_room_capacity_policy
+  where singleton = true
+  for update;
+
   -- Do not activate a policy that would put any currently occupied open room
   -- above the new defaults. Existing rooms will receive explicit limits in
   -- the enforcement migration; until then, avoid an unsafe transition.
@@ -180,11 +185,6 @@ begin
      or v_max_existing_players > p_default_max_active_players then
     raise exception 'The proposed defaults are below the current occupancy of an open room. Increase the defaults before activating this policy.';
   end if;
-
-  select * into v_old
-  from public.platform_room_capacity_policy
-  where singleton = true
-  for update;
 
   v_previous := case when v_old.updated_at is null then null else jsonb_build_object(
     'default_max_members', v_old.default_max_members,
