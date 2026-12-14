@@ -652,6 +652,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_room_capacity_policy: { Args: Record<PropertyKey, never>; Returns: Json }
+      save_room_capacity_policy: {
+        Args: {
+          p_default_max_members: number;
+          p_default_max_active_players: number;
+          p_allowed_capacity_options: Json;
+          p_max_members_ceiling: number;
+          p_max_active_players_ceiling: number;
+        };
+        Returns: Json;
+      }
       create_game_activity: {
         Args: { p_room_session_id: string; p_game_code: string; p_session_model: string; p_play_mode: string; p_participant_ids: string[]; p_settings?: Json }
         Returns: Json
