@@ -134,7 +134,7 @@ begin
   values(
     left(v_room.title||' • '||replace(initcap(v_activity.game_code),'_',' '),60),
     v_activity.game_code,'open',false,v_activity.created_by,v_code,
-    v_config.max_players,v_config.min_players,
+    coalesce(v_config.max_players,v_count),v_config.min_players,
     coalesce((v_activity.settings->>'turn_duration_seconds')::integer,30),
     nullif(v_activity.settings->>'match_duration_seconds','')::integer,
     v_room.expires_at,v_room.id,p_activity_id,v_activity.rules_version,
