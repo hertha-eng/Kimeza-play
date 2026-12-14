@@ -62,3 +62,10 @@ test("requires a complete score award for every player at match completion", () 
   assert.match(migration, /A terminal score award is required for every match participant/i);
   assert.match(migration, /jsonb_typeof\(v_award->'points'\) is distinct from 'number'/i);
 });
+
+test("keeps server randomness private and exposes seed retrieval only to service_role", () => {
+  assert.match(migration, /create table if not exists private\.game_runtime_secrets/i);
+  assert.match(migration, /after insert on public\.matches[\s\S]*?execute function private\.create_game_runtime_secret/i);
+  assert.match(migration, /grant execute on function public\.get_server_game_random_seed\(uuid\) to service_role/i);
+  assert.match(migration, /revoke all on function public\.get_server_game_random_seed\(uuid\) from public, anon, authenticated/i);
+});
