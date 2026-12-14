@@ -101,7 +101,7 @@ Phase 3 implementation order:
 - Establish trusted server-side engine initialization, action validation, state transitions and result calculation.
 - Add large-player tests, concurrency tests, and regression coverage.
 
-**No runtime implementation or database changes have been deployed on this branch yet.** Live Supabase migrations and production traffic remain untouched. Explicit user approval is required before deployment.
+**Initial Phase 3 code slice committed (local verification pending):** `src/games/room-capacity.ts` and `src/games/room-capacity.test.mjs` provide requested room-capacity validation, active-player counting that excludes watchers/invited/departed members, effective limits for finite and unbounded games, optional lower game operational ceilings, and player-role promotion preflight. The room-capacity tests are now included in `npm test`. No database migration or runtime RPC/Edge Function has been deployed. Live Supabase migrations and production traffic remain untouched. Explicit user approval is required before deployment.
 
 ## Later phases
 - **Phase 4:** Game-neutral result contract and idempotent scoring from locked representation.
