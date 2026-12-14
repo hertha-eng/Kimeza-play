@@ -56,14 +56,23 @@ export default function PlatformAdminScreen() {
     const {data:capacityPolicy,error:capacityError}=await supabase.rpc("get_room_capacity_policy");
     if(capacityError){setError(capacityError.message);}
     else if(capacityPolicy){
-      setCapacityDefaultsMembers(String(capacityPolicy.default_max_members ?? 100));
-      setCapacityDefaultsPlayers(String(capacityPolicy.default_max_active_players ?? 100));
-      setCapacityOptions((capacityPolicy.allowed_capacity_options || [])
+      const policy=capacityPolicy as {
+        default_max_members?:number;
+        default_max_active_players?:number;
+        allowed_capacity_options?:CapacityOption[];
+        max_members_ceiling?:number|null;
+        max_active_players_ceiling?:number|null;
+        is_active?:boolean;
+        updated_at?:string;
+      };
+      setCapacityDefaultsMembers(String(policy.default_max_members ?? 100));
+      setCapacityDefaultsPlayers(String(policy.default_max_active_players ?? 100));
+      setCapacityOptions((policy.allowed_capacity_options || [])
         .map((option:CapacityOption)=>`${option.max_members}:${option.max_active_players}`).join(", "));
-      setCapacityMembersCeiling(capacityPolicy.max_members_ceiling == null ? "" : String(capacityPolicy.max_members_ceiling));
-      setCapacityPlayersCeiling(capacityPolicy.max_active_players_ceiling == null ? "" : String(capacityPolicy.max_active_players_ceiling));
-      setCapacityActive(Boolean(capacityPolicy.is_active));
-      setCapacityUpdatedAt(capacityPolicy.updated_at || "");
+      setCapacityMembersCeiling(policy.max_members_ceiling == null ? "" : String(policy.max_members_ceiling));
+      setCapacityPlayersCeiling(policy.max_active_players_ceiling == null ? "" : String(policy.max_active_players_ceiling));
+      setCapacityActive(Boolean(policy.is_active));
+      setCapacityUpdatedAt(policy.updated_at || "");
     }
     const [ds,zs,cs]=await Promise.all([
       supabase.from("districts").select("id,name,status").order("name"),
