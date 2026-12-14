@@ -2,7 +2,7 @@
 
 **Repository:** https://github.com/hertha-eng/Kimeza-play  
 **Local folder (current Mac workflow):** `/Users/farmyard/Progress/Kimeza-play`  
-**Current branch:** `feature/universal-game-architecture-phase-2`  
+**Current branch:** `feature/universal-game-architecture-phase-3`  
 **Product scope:** Rotary and Rotaract club members only.  
 **Immediate priority:** Finish universal platform architecture and testing without breaking existing Word Chain behaviour.
 
@@ -62,12 +62,12 @@ Implemented in branch:
 
 **Additional live-schema compatibility finding:** `public.matches.max_players` is `NOT NULL` and the existing `matches_min_players_valid` check requires `min_players <= max_players`. Migration `202612110005_launch_ready_game_activities.sql` passes `v_config.max_players` directly into this column. Therefore, although the application-side contract correctly supports a null/unbounded game maximum, the current database match schema cannot launch such a game. A future migration must define a safe operational-capacity strategy (separate from a game's rules maximum) before any unbounded or room-capacity-only game is enabled. This does not block today's two-player Word Chain configuration, but it is a hard blocker for future unbounded games.
 
-**Representation-selection correction implemented on the Phase 2 branch:** `app/games/rooms.tsx` no longer confirms casual play during activity creation or invitation acceptance. Each accepted participant is shown their own eligible choices: casual/unrepresented, active Buddy Groups, their approved club, the approved zone containing that club, and the approved district containing that zone. The participant confirms their own choice; the existing server RPC validates membership and launch locks the destination. This is implemented in GitHub but awaits local typecheck, automated tests, and live end-to-end verification.
+**Representation-selection correction implemented on the Phase 2 branch:** `app/games/rooms.tsx` no longer confirms casual play during activity creation or invitation acceptance. Each accepted participant is shown their own eligible choices: casual/unrepresented, active Buddy Groups, their approved club, the approved zone containing that club, and the approved district containing that zone. The participant confirms their own choice; the existing server RPC validates membership and launch locks the destination. This is implemented in GitHub and passed the user's subsequent local typecheck and full 32-test suite; live end-to-end verification remains pending.
 
 
 **Phase 2 SQL review (2026-12-14; repository review only, no database changes):** Reviewed the six generic activity migrations dated 2026-12-11. The RPCs use an empty pinned `search_path`; player-facing functions revoke execution from `public` and `anon` and grant it to `authenticated`; the internal Word Chain finalizer is revoked from all client roles. The generic activity tables have RLS enabled and direct client table privileges revoked, with access mediated by RPCs. This follows current Supabase guidance for SECURITY DEFINER functions and function privileges. The current Supabase changelog's relevant Data API exposure change (effective 2026-10-30) reinforces that table grants are separate from RLS; the migrations intentionally revoke direct table access and use RPCs.
 
-**Lifecycle corrections applied to migration source (2026-12-14; pending local validation):** The invitation response and representation-confirmation RPCs now reject a closed or expired parent room. The readiness RPC replacement in migration `202612110004` applies the same guard. If an invitee declines, remaining pending invitations are changed to `withdrawn` in the same transaction. These changes are committed to this branch only; no live database changes or deployment were made. The generic launch migration still inserts `v_config.max_players` into the NOT NULL `matches.max_players` column and constructs a Word Chain-shaped initial `game_state`; both must be made game-neutral before additional game engines are launchable.
+**Lifecycle corrections applied to migration source (2026-12-14; locally verified):** The invitation response and representation-confirmation RPCs now reject a closed or expired parent room. The readiness RPC replacement in migration `202612110004` applies the same guard. If an invitee declines, remaining pending invitations are changed to `withdrawn` in the same transaction. These changes are committed to this branch only; no live database changes or deployment were made. The generic launch migration still inserts `v_config.max_players` into the NOT NULL `matches.max_players` column and constructs a Word Chain-shaped initial `game_state`; both must be made game-neutral before additional game engines are launchable.
 
 Other Phase 2 tasks:
 - Complete representation selection UX for casual, Buddy Group, club, zone, and district.
@@ -78,8 +78,30 @@ Other Phase 2 tasks:
 - Verify expiry, closure, queues, cancellation, and room membership transitions.
 - Do not enable teams or additional games without complete rules and backend lifecycle.
 
+## Phase 3 — Universal match runtime (design baseline)
+
+**Working branch:** `feature/universal-game-architecture-phase-3`  
+**Design document:** `docs/PHASE_3_DESIGN.md`
+
+The user confirmed that the architecture must accommodate games with many participants. The capacity model therefore separates:
+1. Game-rule minimum/maximum (a game's maximum may be null/unbounded).
+2. A configurable, persisted room player capacity selected by the room creator.
+3. A configurable platform safety ceiling and, where needed, a lower game-specific operational ceiling.
+
+Only active player members consume room player slots; watchers are separate. The effective activity maximum is the minimum applicable finite bound. The match launch must persist a finite resolved `matches.max_players` because the live column is NOT NULL; the actual selected roster remains separately recorded. No numeric platform ceiling or default room capacity has been invented pending usage and load/performance review.
+
+Phase 3 implementation order:
+- Inspect all room create/join/invite/accept/role-change RPCs and server runtime deployment layout.
+- Add a pure, tested capacity policy.
+- Design additive room capacity schema and transactional slot enforcement.
+- Correct generic launch's nullable max and Word Chain-shaped state assumptions without breaking legacy Word Chain.
+- Establish trusted server-side engine initialization, action validation, state transitions and result calculation.
+- Add large-player tests, concurrency tests, and regression coverage.
+
+**No runtime implementation or database changes have been deployed on this branch yet.** Live Supabase migrations and production traffic remain untouched. Explicit user approval is required before deployment.
+
 ## Later phases
-- **Phase 3:** Generic match runtime; remove Word Chain assumptions from generic launch; route state/actions/results through registered engines; authoritative action validation/persistence; realtime and reconnect.
+- **Phase 4:** Game-neutral result contract and idempotent scoring from locked representation.
 - **Phase 4:** Game-neutral result contract and idempotent scoring from locked representation.
 - **Phase 5:** Game-neutral personal history and leaderboard attribution; verify club-transfer behaviour.
 - **Phase 6:** Integrate Word Chain and Ludo adapters; contract and game-specific tests; end-to-end multiplayer/security/regression tests; reusable onboarding checklist for every new game.
