@@ -213,7 +213,7 @@ export default function GameRoomsScreen() {
     }
     setBusy(true); setError(""); setNotice("");
     try {
-      const { data, error: e } = await supabase.rpc("create_game_activity", {
+      const { error: e } = await supabase.rpc("create_game_activity", {
         p_room_session_id: session.id,
         p_game_code: selectedGameCode,
         p_session_model: "shared_match",
