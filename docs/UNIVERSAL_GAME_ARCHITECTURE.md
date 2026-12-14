@@ -87,9 +87,25 @@ registered engine, supported route and backend lifecycle are all ready.
 ## 5. Player counts and teams
 
 Game player limits belong to each game's configuration. A null maximum means
-there is no fixed game-level maximum. Operational room capacity is a separate
-platform limit. No shared service may assume that every game has two or four
-players.
+there is no fixed game-level maximum. Operational room player capacity is a
+separate, explicitly configured room limit. A deployment/platform safety
+ceiling and any lower game-specific operational ceiling are separate again.
+The room creator selects a capacity within those server-enforced ceilings.
+Active player members consume player slots; watchers do not. No shared service
+may assume that every game has two or four players.
+
+For an activity, the effective player maximum is the lowest applicable bound:
+the finite game-rule maximum (if any), the room's player capacity, and any
+lower game-specific operational ceiling. For an unbounded game, room capacity
+provides the finite upper bound. The server must enforce capacity transactionally
+at room creation, join, invitation acceptance, role changes, activity creation
+and match launch. UI checks alone are not sufficient.
+
+Because the live `matches.max_players` column is NOT NULL, launch must persist
+the resolved finite effective maximum, never a nullable game-rule maximum.
+The selected participant roster is stored separately. Do not choose a numeric
+platform ceiling or room default until usage expectations and performance
+testing support it.
 
 Team play is unavailable until the selected game's team rules and assignment
 method are fully configured and validated.
@@ -145,7 +161,7 @@ or Ludo multiplayer or launchable.
 - [x] Add room UI selection for one or more active room players, bounded by the selected game's configuration.
 - [x] Test finite limits, unbounded games, invalid operational counts and an eight-player activity contract.
 - [x] Run local typecheck and the full test suite after the Phase 2 lifecycle corrections (32 tests pass).
-- [ ] Add authoritative server-side operational-capacity enforcement; current room schema has no configured capacity column.
+- [ ] Add authoritative server-side room player-capacity enforcement; current room schema has no configured capacity column.
 - [ ] Verify the participant-selection flow against a deployed Supabase environment.
 - [ ] Unify generic and legacy invitation/challenge entry points.
 - [ ] Complete team assignment, watchers and readiness.
@@ -157,9 +173,12 @@ or Ludo multiplayer or launchable.
 - [ ] Define a trusted server-side engine execution boundary; client-side registry execution must never be authoritative for game actions or results.
 - [ ] Initialise each match through its registered server-side engine adapter; do not accept client-supplied initial game state.
 - [ ] Remove the Word Chain-only root-state assumption from generic launch while preserving the legacy Word Chain RPC contract until its adapter is fully migrated.
-- [ ] Clarify `matches.max_players` semantics. It is NOT NULL in the live schema; the generic launch must persist a finite per-match roster limit (the locked participant count or an explicitly enforced room capacity), never a nullable game-rule maximum.
-- [ ] Add an explicit room operational-capacity field only if the product requires a hard configurable room limit; the current `game_room_sessions` schema has no such column.
-- [ ] Keep game-rule min/max in the versioned game configuration; enforce finite maximums server-side, and for unbounded games bound the selected roster by verified active room players.
+- [ ] Add an explicit, persisted room player-capacity field; the live `game_room_sessions` schema has none.
+- [ ] Define a configurable platform safety ceiling and optional lower per-game operational ceiling; do not hard-code a two- or four-player platform limit or invent a numeric ceiling before load testing.
+- [ ] Enforce room capacity transactionally at room creation, join, invitation acceptance, player/watcher role changes, activity creation and match launch; reconnects must not consume duplicate slots.
+- [ ] Keep game-rule min/max in versioned game configuration. The effective activity maximum is the minimum of room capacity, finite game maximum (if any), and any lower game-specific operational ceiling.
+- [ ] For unbounded games, use the finite room capacity (and any lower game operational ceiling) as the activity maximum.
+- [ ] Resolve and persist a finite `matches.max_players` at launch; keep the actual selected roster separately in `match_participants`.
 - [ ] Separate legacy timer columns from game-neutral settings. They are NOT NULL in the live schema and cannot represent an untimed game as authoritative timer rules.
 - [ ] Route state actions through server-side validation and persistence using the engine adapter.
 - [ ] Standardise realtime updates, reconnection and timers.
