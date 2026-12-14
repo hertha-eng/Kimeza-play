@@ -30,6 +30,7 @@ The client must never be the authority for a game's state, legal actions, random
 - A repeated request ID must return the original committed outcome without applying the action or awarding points twice.
 - A completed result and its score-ledger entries must be committed atomically by the service-role-only commit RPC. Every participant receives one result award; score type is derived from the match and destinations come only from the participant's representation snapshot locked at launch. Unrepresented play writes no organisational destination.
 - The server derives the acting user from the verified JWT, never from a user ID supplied in the body.
+- Server randomness is seeded at match creation and stored outside client-readable match state. Only a service-role-only helper can retrieve the seed; canonical random outcomes are retained in the append-only action log.
 - Authenticated clients must not have direct write access to authoritative match state, event logs, results, or score ledger entries.
 - Service-role credentials must never be included in client code or returned to clients.
 
