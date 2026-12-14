@@ -41,14 +41,16 @@ The recommended product model is:
 
 - A room has an explicit configurable member capacity and active-player capacity.
 - The room creator/host may select from platform-approved capacity options when creating a room, subject to a centrally configured safety ceiling.
-- The platform supplies a default capacity when the host does not change it.
-- The platform safety ceiling and default are configuration, not magic numbers repeated in game code.
+- The initial platform defaults are 100 total room members and 100 active players. Total members include both players and watchers.
+- The platform administrator must configure approved host-selectable capacity pairs and separate absolute total-member and active-player safety ceilings before room creation is enabled.
+- Hosts may select only one of the approved capacity pairs; they cannot exceed either safety ceiling.
+- The platform safety ceilings and defaults are central configuration, not magic numbers repeated in game code.
 - Room membership, invitations, role changes, activity creation, invitation acceptance and launch all enforce the appropriate capacity on the server, transactionally.
 - If the room is full, joining/inviting is rejected with a clear message; no existing member is silently removed.
 - Spectator capacity may be separately limited by platform policy, but watchers never count toward a game's active player requirement.
 - A room capacity change cannot reduce capacity below current occupancy. A reduction that would invalidate current occupancy must be rejected or deferred until seats are free.
 
-The actual numeric default, selectable options and maximum safety ceiling must be entered and approved by a platform administrator as a required setup step. This architecture does not invent those numbers.
+The initial defaults are 100/100. The approved host-selectable pairs and both absolute safety ceilings must still be entered and approved by a platform administrator as a required setup step. Until that configuration is valid and active, room creation and occupancy-increasing operations fail closed.
 
 ## 5. Role and seat lifecycle
 
