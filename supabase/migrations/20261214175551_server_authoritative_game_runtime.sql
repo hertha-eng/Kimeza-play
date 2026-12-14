@@ -1,0 +1,281 @@
+-- Server-authoritative runtime persistence.
+-- Additive by design: legacy Word Chain RPCs and their data path are untouched.
+-- This migration is source-only until explicitly approved for deployment.
+
+alter table public.matches
+  add column if not exists state_revision bigint not null default 0,
+  add column if not exists engine_version text,
+  add column if not exists game_result jsonb;
+
+alter table public.matches
+  add constraint matches_state_revision_nonnegative
+    check (state_revision >= 0),
+  add constraint matches_engine_version_nonempty
+    check (engine_version is null or length(trim(engine_version)) > 0),
+  add constraint matches_game_result_object
+    check (game_result is null or jsonb_typeof(game_result) = 'object');
+
+create table if not exists private.game_action_events (
+  id uuid primary key default gen_random_uuid(),
+  match_id uuid not null references public.matches(id) on delete restrict,
+  state_revision bigint not null check (state_revision > 0),
+  request_id uuid not null,
+  actor_user_id uuid not null references public.profiles(id) on delete restrict,
+  engine_version text not null check (length(trim(engine_version)) > 0),
+  rules_version text not null check (length(trim(rules_version)) > 0),
+  canonical_action jsonb not null check (jsonb_typeof(canonical_action) = 'object'),
+  response jsonb not null check (jsonb_typeof(response) = 'object'),
+  committed_at timestamptz not null default clock_timestamp(),
+  unique (match_id, state_revision),
+  unique (match_id, request_id)
+);
+
+create index if not exists game_action_events_actor_history_idx
+  on private.game_action_events(actor_user_id, committed_at desc);
+
+alter table private.game_action_events enable row level security;
+revoke all on private.game_action_events from public, anon, authenticated, service_role;
+revoke all on private.game_action_events from public;
+
+create or replace function private.reject_game_action_event_mutation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  raise exception 'Game action events are append-only.';
+end;
+$function$;
+
+revoke all on function private.reject_game_action_event_mutation() from public, anon, authenticated, service_role;
+
+drop trigger if exists game_action_events_immutable on private.game_action_events;
+create trigger game_action_events_immutable
+  before update or delete on private.game_action_events
+  for each row execute function private.reject_game_action_event_mutation();
+
+comment on table private.game_action_events is
+  'Append-only canonical action history for generic server-authoritative matches. Never used by legacy Word Chain.';
+
+create or replace function public.commit_server_game_action(
+  p_match_id uuid,
+  p_request_id uuid,
+  p_actor_user_id uuid,
+  p_expected_revision bigint,
+  p_engine_version text,
+  p_rules_version text,
+  p_canonical_action jsonb,
+  p_next_state jsonb,
+  p_result jsonb,
+  p_score_awards jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_match public.matches%rowtype;
+  v_existing private.game_action_events%rowtype;
+  v_participant public.match_participants%rowtype;
+  v_award jsonb;
+  v_award_user uuid;
+  v_points numeric;
+  v_awarded_users uuid[] := array[]::uuid[];
+  v_new_revision bigint;
+  v_new_status public.match_status;
+  v_committed_at timestamptz := clock_timestamp();
+  v_response jsonb;
+  v_participant_count integer;
+  v_award_count integer;
+begin
+  if p_match_id is null or p_request_id is null or p_actor_user_id is null then
+    raise exception 'Match, request and actor identifiers are required.';
+  end if;
+  if p_expected_revision is null or p_expected_revision < 0 then
+    raise exception 'A valid expected state revision is required.';
+  end if;
+  if p_engine_version is null or length(trim(p_engine_version)) = 0
+     or p_rules_version is null or length(trim(p_rules_version)) = 0 then
+    raise exception 'Pinned engine and rules versions are required.';
+  end if;
+  if p_canonical_action is null or jsonb_typeof(p_canonical_action) <> 'object'
+     or p_next_state is null or jsonb_typeof(p_next_state) <> 'object' then
+    raise exception 'Canonical action and next state must be JSON objects.';
+  end if;
+  if p_score_awards is null or jsonb_typeof(p_score_awards) <> 'array' then
+    raise exception 'Score awards must be a JSON array.';
+  end if;
+  if p_result is not null and (
+    jsonb_typeof(p_result) <> 'object'
+    or not (p_result ? 'outcome')
+    or p_result->>'outcome' not in ('win','draw','completed')
+    or jsonb_typeof(p_result->'winnerUserIds') <> 'array'
+    or jsonb_typeof(p_result->'details') is null
+    or jsonb_typeof(p_result->'endReason') <> 'string'
+  ) then
+    raise exception 'The terminal result does not match the runtime result contract.';
+  end if;
+  if p_result is null and jsonb_array_length(p_score_awards) <> 0 then
+    raise exception 'Scores can only be committed with a terminal result.';
+  end if;
+
+  -- The match-row lock serializes all actions for this match. The idempotency
+  -- lookup happens after the lock so concurrent retries return one outcome.
+  select * into v_match
+    from public.matches
+   where id = p_match_id
+   for update;
+  if not found then raise exception 'Match not found.'; end if;
+
+  select * into v_existing
+    from private.game_action_events
+   where match_id = p_match_id
+     and request_id = p_request_id;
+  if found then
+    if v_existing.actor_user_id <> p_actor_user_id then
+      raise exception 'This request identifier is already used by another actor.';
+    end if;
+    return v_existing.response;
+  end if;
+
+  -- Generic runtime only. The existing Word Chain RPC path is deliberately
+  -- excluded until its separately tested parity migration is approved.
+  if v_match.game_code = 'word_chain' or v_match.game_activity_id is null then
+    raise exception 'This match is not enabled for the generic server runtime.';
+  end if;
+  if v_match.engine_version is null
+     or v_match.engine_version <> p_engine_version
+     or v_match.rule_version <> p_rules_version then
+    raise exception 'The requested engine or rules version does not match the pinned match version.';
+  end if;
+  if v_match.status not in ('open','in_progress') then
+    raise exception 'This match is not accepting actions.';
+  end if;
+  if v_match.state_revision <> p_expected_revision then
+    raise exception 'STALE_STATE_REVISION: reload the authoritative match state.';
+  end if;
+  if not exists (
+    select 1 from public.match_participants mp
+     where mp.match_id = p_match_id
+       and mp.user_id = p_actor_user_id
+       and mp.representation_locked_at is not null
+  ) then
+    raise exception 'The actor is not a confirmed participant in this match.';
+  end if;
+  if not exists (
+    select 1 from public.game_activities ga
+     where ga.id = v_match.game_activity_id
+       and ga.status = 'in_progress'
+  ) then
+    raise exception 'The linked game activity is not in progress.';
+  end if;
+
+  v_new_revision := v_match.state_revision + 1;
+  v_new_status := case when p_result is null then 'in_progress'::public.match_status
+                       else 'completed'::public.match_status end;
+
+  select count(*) into v_participant_count
+    from public.match_participants mp
+   where mp.match_id = p_match_id;
+
+  v_award_count := jsonb_array_length(p_score_awards);
+  if p_result is not null and v_award_count <> v_participant_count then
+    raise exception 'A terminal score award is required for every match participant.';
+  end if;
+
+  -- Validate and persist scores from the locked launch-time representation
+  -- snapshot, never from client-supplied destinations or current membership.
+  for v_award in select value from jsonb_array_elements(p_score_awards)
+  loop
+    if jsonb_typeof(v_award) <> 'object'
+       or jsonb_typeof(v_award->'user_id') <> 'string'
+       or jsonb_typeof(v_award->'points') <> 'number' then
+      raise exception 'Each score award must contain user_id and integer points.';
+    end if;
+
+    v_award_user := (v_award->>'user_id')::uuid;
+    v_points := (v_award->>'points')::numeric;
+    if v_points <> trunc(v_points)
+       or v_points < -2147483648 or v_points > 2147483647 then
+      raise exception 'Score points must be a valid integer.';
+    end if;
+    if v_award_user = any(v_awarded_users) then
+      raise exception 'A participant may receive only one score award per result.';
+    end if;
+    v_awarded_users := array_append(v_awarded_users, v_award_user);
+
+    select * into v_participant
+      from public.match_participants mp
+     where mp.match_id = p_match_id
+       and mp.user_id = v_award_user
+       and mp.representation_locked_at is not null;
+    if not found then
+      raise exception 'A score award references a non-participant or unlocked representation.';
+    end if;
+
+    insert into public.score_ledger(
+      match_id, participant_id, player_id, points, score_type,
+      destination_scope, destination_entity_id, rule_version, idempotency_key
+    )
+    values(
+      p_match_id, v_participant.id, v_award_user, v_points::integer,
+      case when v_match.is_official then 'official_competition' else 'game' end,
+      v_participant.representation,
+      case when v_participant.representation = 'none'::public.representation_scope
+           then null else v_participant.represented_entity_id end,
+      v_match.rule_version,
+      'server-runtime:' || p_match_id::text || ':' || p_request_id::text || ':' || v_award_user::text
+    );
+  end loop;
+
+  v_response := jsonb_build_object(
+    'match_id', p_match_id,
+    'request_id', p_request_id,
+    'state_revision', v_new_revision,
+    'status', v_new_status::text,
+    'result', p_result,
+    'committed_at', v_committed_at
+  );
+
+  update public.matches
+     set game_state = p_next_state,
+         state_revision = v_new_revision,
+         game_result = p_result,
+         status = v_new_status,
+         starts_at = coalesce(starts_at, v_committed_at),
+         ended_at = case when p_result is null then null else v_committed_at end
+   where id = p_match_id;
+
+  insert into private.game_action_events(
+    match_id, state_revision, request_id, actor_user_id,
+    engine_version, rules_version, canonical_action, response, committed_at
+  )
+  values(
+    p_match_id, v_new_revision, p_request_id, p_actor_user_id,
+    p_engine_version, p_rules_version, p_canonical_action, v_response, v_committed_at
+  );
+
+  if p_result is not null then
+    update public.game_activities
+       set status = 'completed',
+           completed_at = v_committed_at,
+           updated_at = v_committed_at
+     where id = v_match.game_activity_id;
+  end if;
+
+  return v_response;
+end;
+$function$;
+
+revoke all on function public.commit_server_game_action(
+  uuid, uuid, uuid, bigint, text, text, jsonb, jsonb, jsonb, jsonb
+) from public, anon, authenticated;
+grant execute on function public.commit_server_game_action(
+  uuid, uuid, uuid, bigint, text, text, jsonb, jsonb, jsonb, jsonb
+) to service_role;
+
+comment on function public.commit_server_game_action(
+  uuid, uuid, uuid, bigint, text, text, jsonb, jsonb, jsonb, jsonb
+) is
+  'Service-role-only atomic commit for generic server-authoritative matches. Does not handle legacy Word Chain.';
