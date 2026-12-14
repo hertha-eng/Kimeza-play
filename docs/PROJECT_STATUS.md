@@ -1,0 +1,92 @@
+# Kimeza Play — Persistent Project Status
+
+**Repository:** https://github.com/hertha-eng/Kimeza-play  
+**Local folder (current Mac workflow):** `/Users/farmyard/Progress/Kimeza-play`  
+**Current branch:** `feature/universal-game-architecture-phase-2`  
+**Product scope:** Rotary and Rotaract club members only.  
+**Immediate priority:** Finish universal platform architecture and testing without breaking existing Word Chain behaviour.
+
+## Non-negotiable product rules
+1. The platform is exclusively for Rotary / Rotaract clubs, not public/open gaming.
+2. Club registration is through invitation codes and/or admin-approved membership requests.
+3. Club admins can dismiss members and transfer members to another club.
+4. Personal game history remains permanently attached to the user's account.
+5. Points credited to an old club remain with that club after a transfer; they do not transfer to the new club's leaderboard.
+6. Before each match, every player must explicitly choose and confirm Buddy Group, club, zone, district, or casual/unrepresented play.
+7. The representation destination is verified by the server and locked for that match.
+8. Casual/unrepresented play never credits organisational leaderboards.
+9. SMS verification is deferred for cost reasons.
+10. Team play remains unavailable until game-specific team rules and assignment are configured and validated.
+11. Future games may support more than four players. Player counts must be configuration-driven, separate from operational room capacity.
+
+## Architecture already present
+- Catalogue contains 28 games in four categories.
+- `src/games/game-config.ts` holds game-specific capabilities and launchability.
+- `src/games/room-types.ts` contains shared room contracts.
+- `src/games/activity-contract.ts` defines generic activities, participants, representation, teams, validation, and effective player limits.
+- `src/games/engine-contract.ts` defines the universal engine adapter.
+- `src/games/engine-registry.ts` is the central engine registry.
+- Generic activity migrations/RPCs exist under `supabase/migrations/`.
+- Word Chain is currently the only launchable game and remains configured for exactly two players.
+- Ludo has a rules engine but is not yet fully integrated/launchable. Do not enable it prematurely.
+- Generic launch SQL still contains Word Chain-specific initial-state assumptions; this is planned for Phase 3.
+- Legacy Word Chain challenge/finalisation flows must remain functional until generic equivalents are tested.
+- Room screen currently polls for updates every 2.5 seconds; realtime/reconnect work is later.
+
+## Phase history
+
+### Phase 1 — Universal architecture foundation
+Branch: `feature/universal-game-architecture-phase-1`  
+PR: https://github.com/hertha-eng/Kimeza-play/pull/1  
+Implemented:
+- Universal engine adapter contract.
+- Central engine registry with duplicate/adapter validation.
+- Registry tests and architecture documentation.
+- Test scripts consolidated under `npm test`.
+
+**Local verification reported by user:** `npm run typecheck` passed; `npm test` passed 28 tests (Ludo 16, activity 8, architecture 4). Node emitted MODULE_TYPELESS warnings only; these were not test failures.
+
+### Phase 2 — Universal rooms and multiplayer (in progress)
+Branch: `feature/universal-game-architecture-phase-2`  
+PR: https://github.com/hertha-eng/Kimeza-play/pull/2  
+Implemented in branch:
+- Effective participant-limit helper in `activity-contract.ts`.
+- Room UI allows selecting multiple active room players before creating an activity.
+- Participant selection respects configured min/max and active room capacity.
+- Tests cover finite/unbounded limits, invalid capacity, and an eight-player generic activity contract.
+- Word Chain remains 2-player; the eight-player test does not make Word Chain or Ludo multiplayer.
+
+**Local verification status:** User ran `npm run typecheck` and it returned without TypeScript errors. The last shared terminal output ended immediately after `npm test`; no test results were supplied. Do not mark Phase 2 tests as passed until the complete output is reviewed.
+
+**Known Phase 2 defect to fix:** `app/games/rooms.tsx` calls `confirm_game_activity_representation` with scope `none` automatically after activity creation and after invitation acceptance. This silently confirms casual play, violating the explicit-choice rule. Replace this with a real participant representation-selection flow. Each participant must choose their own representation; never allow the creator to choose for another participant. Use server-side membership verification already present in `confirm_game_activity_representation`.
+
+Other Phase 2 tasks:
+- Complete representation selection UX for casual, Buddy Group, club, zone, and district.
+- Discover eligible entities for the signed-in participant using verified database structures/RPCs; do not invent schema.
+- Ensure readiness is possible only after invitation acceptance and representation confirmation.
+- Validate watcher/player roles and operational room capacity.
+- Unify generic and legacy invitations only after equivalent behaviour is tested.
+- Verify expiry, closure, queues, cancellation, and room membership transitions.
+- Do not enable teams or additional games without complete rules and backend lifecycle.
+
+## Later phases
+- **Phase 3:** Generic match runtime; remove Word Chain assumptions from generic launch; route state/actions/results through registered engines; authoritative action validation/persistence; realtime and reconnect.
+- **Phase 4:** Game-neutral result contract and idempotent scoring from locked representation.
+- **Phase 5:** Game-neutral personal history and leaderboard attribution; verify club-transfer behaviour.
+- **Phase 6:** Integrate Word Chain and Ludo adapters; contract and game-specific tests; end-to-end multiplayer/security/regression tests; reusable onboarding checklist for every new game.
+
+## Supabase safety
+Before any Supabase schema or RPC change:
+- Read the installed Supabase skill and check current official Supabase docs/changelog.
+- Verify the live project's applied migration state; repository migrations alone do not prove deployment.
+- Inspect existing schema, RLS, policies, grants/revokes, and SECURITY DEFINER search paths.
+- Prefer additive migrations and preserve legacy flows until tested.
+- Never deploy or modify production without explicit user approval.
+
+## Working style requested by the user
+- Make substantial, coherent progress in each work session; avoid unnecessary tiny steps.
+- Use repository/GitHub access for inspection and edits when available instead of asking the user to paste large files.
+- Give concise, exact terminal commands only when local verification is needed.
+- Distinguish implemented, locally tested, backend-verified, and deployed work.
+- Keep this file updated at the end of each substantial phase so another chat or coding agent can resume without asking the user to repeat project history.
+- Do not merge PRs or deploy without the user's explicit approval.
