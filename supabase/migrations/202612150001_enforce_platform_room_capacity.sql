@@ -87,8 +87,11 @@ begin
      or v_policy.max_members_ceiling < v_policy.default_max_members
      or v_policy.max_active_players_ceiling < v_policy.default_max_active_players
      or v_policy.max_active_players_ceiling > v_policy.max_members_ceiling
-     or jsonb_typeof(v_policy.allowed_capacity_options) is distinct from 'array'
-     or jsonb_array_length(v_policy.allowed_capacity_options) = 0 then
+     or jsonb_typeof(v_policy.allowed_capacity_options) is distinct from 'array' then
+    raise exception 'Room capacity is not configured by a platform administrator. Room creation and new admissions are temporarily unavailable.';
+  end if;
+
+  if jsonb_array_length(v_policy.allowed_capacity_options) = 0 then
     raise exception 'Room capacity is not configured by a platform administrator. Room creation and new admissions are temporarily unavailable.';
   end if;
 
