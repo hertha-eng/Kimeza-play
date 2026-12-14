@@ -55,7 +55,7 @@ This satisfies the live database's `matches.max_players NOT NULL` constraint wit
 The eventual additive migration and server-side functions must enforce the same capacity policy at every relevant transition:
 1. Room creation: validate requested capacity against platform/game-neutral policy.
 2. Room join: lock the room row and reject a player join when active player slots are full.
-3. Invitation creation/acceptance: reserve or atomically claim a player slot; concurrent acceptances must not overfill the room.
+3. Invitation creation/acceptance: when the invited role is player, reserve or atomically claim a player slot; watcher invitations do not consume player slots. Concurrent acceptances must not overfill the room.
 4. Player-role assignment and changes: switching watcher to player consumes a slot; switching player to watcher releases one. Provide a server-authorized role transition (or equivalent invitation role choice) with creator/host permissions and transactional capacity checks.
 5. Activity creation: selected participants must be active player members and fit the effective game/room limit.
 6. Match launch: re-check room state, capacity, active player membership, game rules and the accepted/ready participant set inside the transaction.
