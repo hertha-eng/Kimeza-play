@@ -463,6 +463,11 @@ begin
   );
 
   if p_result is not null then
+    update public.game_activity_participants
+       set status = 'completed',
+           completed_at = coalesce(completed_at, v_committed_at)
+     where activity_id = v_match.game_activity_id;
+
     update public.game_activities
        set status = 'completed',
            completed_at = v_committed_at,
