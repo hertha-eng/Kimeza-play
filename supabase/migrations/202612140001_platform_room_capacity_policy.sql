@@ -187,13 +187,13 @@ begin
   for update;
 
   v_previous := case when v_old.updated_at is null then null else jsonb_build_object(
-    'default_max_members', v_saved.default_max_members,
-    'default_max_active_players', v_saved.default_max_active_players,
-    'allowed_capacity_options', v_saved.allowed_capacity_options,
-    'max_members_ceiling', v_saved.max_members_ceiling,
-    'max_active_players_ceiling', v_saved.max_active_players_ceiling,
-    'is_active', v_saved.is_active,
-    'updated_at', v_saved.updated_at
+    'default_max_members', v_old.default_max_members,
+    'default_max_active_players', v_old.default_max_active_players,
+    'allowed_capacity_options', v_old.allowed_capacity_options,
+    'max_members_ceiling', v_old.max_members_ceiling,
+    'max_active_players_ceiling', v_old.max_active_players_ceiling,
+    'is_active', v_old.is_active,
+    'updated_at', v_old.updated_at
   ) end;
 
   update public.platform_room_capacity_policy
@@ -209,13 +209,13 @@ begin
   returning * into v_saved;
 
   v_new := jsonb_build_object(
-    'default_max_members', v_old.default_max_members,
-    'default_max_active_players', v_old.default_max_active_players,
-    'allowed_capacity_options', v_old.allowed_capacity_options,
-    'max_members_ceiling', v_old.max_members_ceiling,
-    'max_active_players_ceiling', v_old.max_active_players_ceiling,
-    'is_active', v_old.is_active,
-    'updated_at', v_old.updated_at
+    'default_max_members', v_saved.default_max_members,
+    'default_max_active_players', v_saved.default_max_active_players,
+    'allowed_capacity_options', v_saved.allowed_capacity_options,
+    'max_members_ceiling', v_saved.max_members_ceiling,
+    'max_active_players_ceiling', v_saved.max_active_players_ceiling,
+    'is_active', v_saved.is_active,
+    'updated_at', v_saved.updated_at
   );
 
   insert into public.platform_room_capacity_policy_audit(changed_by, previous_policy, new_policy)
