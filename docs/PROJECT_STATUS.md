@@ -56,7 +56,7 @@ Implemented in branch:
 - Tests cover finite/unbounded limits, invalid capacity, and an eight-player generic activity contract.
 - Word Chain remains 2-player; the eight-player test does not make Word Chain or Ludo multiplayer.
 
-**Local verification status (2026-12-14):** The user confirmed `npm run typecheck` passes with no errors and the latest `npm test` run passes all 32 tests (Ludo 16, activity 12, architecture 4), with `TEST_EXIT_CODE=0`. Node MODULE_TYPELESS_PACKAGE_JSON warnings are non-fatal.
+**Local verification status (2026-12-14):** After pulling lifecycle corrections, the user confirmed `npm run typecheck` passes with no errors and `npm test` passes all 32 tests (Ludo 16, activity 12, architecture 4), with `TEST_EXIT_CODE=0`. Node MODULE_TYPELESS_PACKAGE_JSON warnings are non-fatal.
 
 **Live Supabase verification (2026-12-14):** The linked `Kimeza-play` project is active and healthy. Its applied migration history currently ends at `20261128095535`; the generic game-activity migrations dated 2026-12-11 in the repository are not yet applied to the live project. The live database does not currently expose `confirm_game_activity_representation`. The membership/organisation tables and the columns used by the representation-options loader were verified in the live schema. RLS is enabled on these tables; authenticated SELECT policies allow users to read their own club/buddy-group memberships and approved clubs, zones, and districts.  No live schema or data changes were made. **Do not attempt end-to-end activity testing until the required migrations are reviewed and deployed with the user's explicit approval.**
 
@@ -83,6 +83,11 @@ Other Phase 2 tasks:
 - **Phase 4:** Game-neutral result contract and idempotent scoring from locked representation.
 - **Phase 5:** Game-neutral personal history and leaderboard attribution; verify club-transfer behaviour.
 - **Phase 6:** Integrate Word Chain and Ludo adapters; contract and game-specific tests; end-to-end multiplayer/security/regression tests; reusable onboarding checklist for every new game.
+
+
+**Additional live-schema findings for Phase 3 (read-only inspection, 2026-12-14):** Live `game_room_sessions` has no configured player-capacity column. The current room UI bounds an activity using the count of active room players, but this is not a hard configurable room cap. The live `matches` table has `max_players integer NOT NULL DEFAULT 2`, `min_players integer NOT NULL`, and a check constraint `min_players <= max_players`. Both `turn_duration_seconds` and `match_duration_seconds` are also NOT NULL with legacy defaults. Therefore: (a) generic launch must never insert a null game-rule maximum; a safe finite per-match roster cap must be persisted (locked participant count or a separately enforced operational capacity); (b) untimed games must not interpret legacy timer defaults as actual game rules; generic timer settings belong in versioned game settings/platform metadata; and (c) any hard room capacity feature requires an explicit room-session schema field and server-side enforcement in room join/invite/accept and activity creation/launch. The current application helper and eight-player test do not establish such a database capacity.
+
+**Phase 3 design boundary:** A client-side TypeScript engine registry is not an authority boundary. Initial state, action validation, state transitions and result calculation must execute in a trusted server-side environment. Initial state must not be accepted from the client. Preserve the existing Word Chain root-state/RPC contract during migration; do not replace it with a generic envelope until the Word Chain adapter and legacy compatibility path are tested. The generic launch SQL's current Word Chain-shaped initial state is a blocker for adding other engines.
 
 ## Supabase safety
 Before any Supabase schema or RPC change:
