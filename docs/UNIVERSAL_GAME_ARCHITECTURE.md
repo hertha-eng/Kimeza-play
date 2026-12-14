@@ -87,9 +87,20 @@ registered engine, supported route and backend lifecycle are all ready.
 ## 5. Player counts and teams
 
 Game player limits belong to each game's configuration. A null maximum means
-there is no fixed game-level maximum. Operational room capacity is a separate
-platform limit. No shared service may assume that every game has two or four
-players.
+there is no fixed game-level maximum. Operational room member capacity and
+active-player capacity are separate from game rules and from one another.
+Watchers consume room-member capacity but never consume active-player seats.
+No shared service may assume that every game has two or four players.
+
+The exact activity roster is locked at launch. A finite game maximum is
+enforced even when the room is larger; an unbounded game is bounded by the
+server-enforced active-player capacity. The room creator/host may choose among
+platform-approved capacity options, subject to centrally configured defaults
+and a safety ceiling. Numeric defaults and ceilings remain deployment settings,
+not hard-coded game assumptions.
+
+See [Player Capacity and Participation Model](architecture/PLAYER_CAPACITY_AND_PARTICIPATION.md)
+for the full data model, lifecycle rules, catalogue inventory and test gates.
 
 Team play is unavailable until the selected game's team rules and assignment
 method are fully configured and validated.
@@ -145,7 +156,7 @@ or Ludo multiplayer or launchable.
 - [x] Add room UI selection for one or more active room players, bounded by the selected game's configuration.
 - [x] Test finite limits, unbounded games, invalid operational counts and an eight-player activity contract.
 - [x] Run local typecheck and the full test suite after the Phase 2 lifecycle corrections (32 tests pass).
-- [ ] Add authoritative server-side operational-capacity enforcement; current room schema has no configured capacity column.
+- [ ] Add configurable room-member and active-player capacities with authoritative server-side enforcement; current room schema has no capacity columns. Follow the Player Capacity and Participation Model.
 - [ ] Verify the participant-selection flow against a deployed Supabase environment.
 - [ ] Unify generic and legacy invitation/challenge entry points.
 - [ ] Complete team assignment, watchers and readiness.
@@ -158,7 +169,7 @@ or Ludo multiplayer or launchable.
 - [ ] Initialise each match through its registered server-side engine adapter; do not accept client-supplied initial game state.
 - [ ] Remove the Word Chain-only root-state assumption from generic launch while preserving the legacy Word Chain RPC contract until its adapter is fully migrated.
 - [ ] Clarify `matches.max_players` semantics. It is NOT NULL in the live schema; the generic launch must persist a finite per-match roster limit (the locked participant count or an explicitly enforced room capacity), never a nullable game-rule maximum.
-- [ ] Add an explicit room operational-capacity field only if the product requires a hard configurable room limit; the current `game_room_sessions` schema has no such column.
+- [ ] Add explicit room-member and active-player capacity fields through an additive migration, with safe defaults and transactional enforcement.
 - [ ] Keep game-rule min/max in the versioned game configuration; enforce finite maximums server-side, and for unbounded games bound the selected roster by verified active room players.
 - [ ] Separate legacy timer columns from game-neutral settings. They are NOT NULL in the live schema and cannot represent an untimed game as authoritative timer rules.
 - [ ] Route state actions through server-side validation and persistence using the engine adapter.
