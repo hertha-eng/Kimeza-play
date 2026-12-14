@@ -7,6 +7,120 @@ alter table public.matches
   add column if not exists engine_version text,
   add column if not exists game_result jsonb;
 
+-- Pin the engine version when a generic activity is created, not when
+-- configuration is later edited. Word Chain keeps its legacy version path.
+alter table public.game_activity_game_configs
+  add column if not exists engine_version text;
+
+alter table public.game_activity_game_configs
+  add constraint game_activity_engine_version_nonempty
+    check (engine_version is null or length(trim(engine_version)) > 0);
+
+alter table public.game_activities
+  add column if not exists engine_version text;
+
+alter table public.game_activities
+  add constraint game_activities_engine_version_nonempty
+    check (engine_version is null or length(trim(engine_version)) > 0);
+
+create or replace function private.pin_game_activity_engine_version()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+declare
+  v_engine_version text;
+begin
+  if tg_op = 'UPDATE' then
+    if new.engine_version is distinct from old.engine_version then
+      raise exception 'A game activity engine version is immutable after creation.';
+    end if;
+    return new;
+  end if;
+
+  select c.engine_version into v_engine_version
+    from public.game_activity_game_configs c
+   where c.game_code = new.game_code;
+
+  if not found then
+    raise exception 'No game configuration exists for this activity.';
+  end if;
+  if new.game_code <> 'word_chain'
+     and (v_engine_version is null or length(trim(v_engine_version)) = 0) then
+    raise exception 'This game has no pinned server engine version and cannot be launched.';
+  end if;
+
+  new.engine_version := v_engine_version;
+  return new;
+end;
+$function$;
+
+revoke all on function private.pin_game_activity_engine_version() from public, anon, authenticated, service_role;
+
+drop trigger if exists game_activity_engine_version_pin on public.game_activities;
+create trigger game_activity_engine_version_pin
+  before insert or update of engine_version on public.game_activities
+  for each row execute function private.pin_game_activity_engine_version();
+
+create or replace function private.pin_match_engine_version()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+declare
+  v_engine_version text;
+begin
+  if new.game_activity_id is null then
+    return new;
+  end if;
+
+  select ga.engine_version into v_engine_version
+    from public.game_activities ga
+   where ga.id = new.game_activity_id
+     and ga.game_code = new.game_code;
+
+  if not found then
+    raise exception 'The match does not reference a matching game activity.';
+  end if;
+  if new.game_code <> 'word_chain'
+     and (v_engine_version is null or length(trim(v_engine_version)) = 0) then
+    raise exception 'This game activity has no pinned server engine version.';
+  end if;
+
+  new.engine_version := v_engine_version;
+  return new;
+end;
+$function$;
+
+revoke all on function private.pin_match_engine_version() from public, anon, authenticated, service_role;
+
+drop trigger if exists match_engine_version_pin on public.matches;
+create trigger match_engine_version_pin
+  before insert on public.matches
+  for each row execute function private.pin_match_engine_version();
+
+create or replace function private.protect_match_engine_version()
+returns trigger
+language plpgsql
+set search_path = ''
+as $function$
+begin
+  if old.game_activity_id is not null
+     and (new.engine_version is distinct from old.engine_version
+          or new.rule_version is distinct from old.rule_version) then
+    raise exception 'Pinned match engine and rules versions are immutable.';
+  end if;
+  return new;
+end;
+$function$;
+
+revoke all on function private.protect_match_engine_version() from public, anon, authenticated, service_role;
+
+drop trigger if exists match_engine_version_immutable on public.matches;
+create trigger match_engine_version_immutable
+  before update of engine_version, rule_version on public.matches
+  for each row execute function private.protect_match_engine_version();
+
 alter table public.matches
   add constraint matches_state_revision_nonnegative
     check (state_revision >= 0),
@@ -189,8 +303,8 @@ begin
   for v_award in select value from jsonb_array_elements(p_score_awards)
   loop
     if jsonb_typeof(v_award) <> 'object'
-       or jsonb_typeof(v_award->'user_id') <> 'string'
-       or jsonb_typeof(v_award->'points') <> 'number' then
+       or jsonb_typeof(v_award->'user_id') is distinct from 'string'
+       or jsonb_typeof(v_award->'points') is distinct from 'number' then
       raise exception 'Each score award must contain user_id and integer points.';
     end if;
 
