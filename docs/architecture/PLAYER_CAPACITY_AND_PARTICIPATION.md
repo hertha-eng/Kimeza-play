@@ -48,7 +48,7 @@ The recommended product model is:
 - Spectator capacity may be separately limited by platform policy, but watchers never count toward a game's active player requirement.
 - A room capacity change cannot reduce capacity below current occupancy. A reduction that would invalidate current occupancy must be rejected or deferred until seats are free.
 
-The actual numeric default, selectable options and maximum safety ceiling are deployment/product settings to be agreed and tested; this architecture does not invent those numbers.
+The actual numeric default, selectable options and maximum safety ceiling must be entered and approved by a platform administrator as a required setup step. This architecture does not invent those numbers.
 
 ## 5. Role and seat lifecycle
 
