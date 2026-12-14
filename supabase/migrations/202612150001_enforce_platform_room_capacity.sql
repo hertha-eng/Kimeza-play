@@ -304,12 +304,12 @@ begin
   )
   returning * into v_session;
 
-  -- Preserve the existing room contract: the creator joins as a watcher.
+  -- Preserve the live room contract: the creator joins as a player so they can create and launch activities.
   insert into public.game_room_members(
     room_session_id, user_id, member_role, status, invited_by, joined_at
   )
   values (
-    v_session.id, v_uid, 'watcher', 'active', v_uid, clock_timestamp()
+    v_session.id, v_uid, 'player', 'active', v_uid, clock_timestamp()
   );
 
   return jsonb_build_object(
