@@ -7,6 +7,13 @@ import { GAME_CATALOG } from "../../src/games/catalog";
 import { INITIAL_GAME_CONFIGURATIONS, isGameConfigurationLaunchable } from "../../src/games/game-config";
 
 type LaunchResult = { launched?: boolean; reason?: string; match_id?: string; room_code?: string };
+type RoomCapacityOption = { max_members: number; max_active_players: number };
+type RoomCapacityOptionsResponse = {
+  available: boolean;
+  message?: string;
+  default?: RoomCapacityOption;
+  options: RoomCapacityOption[];
+};
 type RoomActivity = {
   id: string; game_code: string; status: string; created_by: string; match_id?: string | null;
   participants: Array<{ id: string; user_id: string; display_name: string | null; status: string;
@@ -40,6 +47,10 @@ export default function GameRoomsScreen() {
   const [currentUserId, setCurrentUserId] = useState("");
   const [title, setTitle] = useState("Kimeza Game Room");
   const [joinCode, setJoinCode] = useState("");
+  const [capacityOptions, setCapacityOptions] = useState<RoomCapacityOption[]>([]);
+  const [selectedCapacity, setSelectedCapacity] = useState<RoomCapacityOption | null>(null);
+  const [capacityLoading, setCapacityLoading] = useState(false);
+  const [capacityPolicyMessage, setCapacityPolicyMessage] = useState("");
   const [selectedGameCode, setSelectedGameCode] = useState(
     ROOM_GAME_OPTIONS[0]?.gameCode ?? ""
   );
@@ -96,6 +107,44 @@ export default function GameRoomsScreen() {
     });
     return () => { alive = false; };
   }, []);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !currentUserId) return;
+    let alive = true;
+    setCapacityLoading(true);
+    void client.rpc("get_available_room_capacity_options").then(({ data, error: rpcError }) => {
+      if (!alive) return;
+      if (rpcError) {
+        setCapacityOptions([]);
+        setSelectedCapacity(null);
+        setCapacityPolicyMessage(rpcError.message);
+        return;
+      }
+      const response = data as unknown as RoomCapacityOptionsResponse;
+      const validOptions = Array.isArray(response?.options)
+        ? response.options.filter(option =>
+            Number.isInteger(option?.max_members) &&
+            Number.isInteger(option?.max_active_players) &&
+            option.max_members > 0 &&
+            option.max_active_players > 0 &&
+            option.max_active_players <= option.max_members
+          )
+        : [];
+      setCapacityOptions(validOptions);
+      const preferred = response?.default && validOptions.find(option =>
+        option.max_members === response.default?.max_members &&
+        option.max_active_players === response.default?.max_active_players
+      );
+      setSelectedCapacity(preferred ?? validOptions[0] ?? null);
+      setCapacityPolicyMessage(response?.available
+        ? ""
+        : response?.message || "Room creation is awaiting platform administrator configuration.");
+    }).finally(() => {
+      if (alive) setCapacityLoading(false);
+    });
+    return () => { alive = false; };
+  }, [currentUserId]);
 
   useEffect(() => {
     const client = supabase;
@@ -171,11 +220,14 @@ export default function GameRoomsScreen() {
   }, [params.room, loadRoom]);
 
   async function createRoom() {
-    if (!supabase || busy) return;
+    if (!supabase || busy || !selectedCapacity || capacityLoading || capacityPolicyMessage) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const { data, error: e } = await supabase.rpc("create_game_room_session", {
-        p_title: title, p_expires_minutes: 120,
+      const { data, error: e } = await supabase.rpc("create_game_room_session_with_capacity", {
+        p_title: title,
+        p_expires_minutes: 120,
+        p_max_members: selectedCapacity.max_members,
+        p_max_active_players: selectedCapacity.max_active_players,
       });
       if (e) throw e;
       const result = data as unknown as { id: string; room_code: string };
@@ -394,7 +446,25 @@ export default function GameRoomsScreen() {
           <Text style={s.heading}>Create a room</Text>
           <Text style={s.muted}>Start a room and invite other active club members using its six-character code. The room remains open for up to two hours.</Text>
           <TextInput value={title} onChangeText={setTitle} style={s.input} placeholder="Room name" maxLength={60} />
-          <Pressable disabled={busy} onPress={() => void createRoom()} style={[s.primary,busy&&s.disabled]}>
+          <Text style={s.fieldLabel}>ROOM CAPACITY · PLATFORM-APPROVED OPTIONS</Text>
+          {capacityLoading ? <Text style={s.muted}>Loading approved room capacities…</Text> :
+            capacityOptions.length > 0 ? <View style={s.gameOptions}>
+              {capacityOptions.map(option => {
+                const selected = selectedCapacity?.max_members === option.max_members &&
+                  selectedCapacity?.max_active_players === option.max_active_players;
+                return <Pressable key={`${option.max_members}:${option.max_active_players}`}
+                  disabled={busy} onPress={() => setSelectedCapacity(option)}
+                  style={[s.gameOption, selected && s.gameOptionSelected]}>
+                  <Text style={[s.gameOptionText, selected && s.gameOptionTextSelected]}>
+                    {option.max_members} total · {option.max_active_players} players
+                  </Text>
+                  <Text style={s.gameOptionMeta}>{selected ? "SELECTED" : "CHOOSE CAPACITY"}</Text>
+                </Pressable>;
+              })}
+            </View> : <Text style={s.error}>{capacityPolicyMessage || "No approved room capacities are available."}</Text>}
+          <Pressable disabled={busy || capacityLoading || !selectedCapacity || !!capacityPolicyMessage}
+            onPress={() => void createRoom()}
+            style={[s.primary,(busy || capacityLoading || !selectedCapacity || !!capacityPolicyMessage)&&s.disabled]}>
             <Text style={s.primaryText}>{busy ? "Please wait…" : "Create game room"}</Text>
           </Pressable>
         </View>
@@ -413,6 +483,7 @@ export default function GameRoomsScreen() {
           <Text selectable style={s.roomCode}>{session.room_code || "—"}</Text>
           <Text style={s.heroTitle}>{session.title}</Text>
           <Text style={s.heroMeta}>{session.status.toUpperCase()} · {members.length} members present</Text>
+          <Text style={s.heroMeta}>Capacity: {session.max_members} total members · {session.max_active_players} active players</Text>
         </View>
 
         <View style={s.card}>
