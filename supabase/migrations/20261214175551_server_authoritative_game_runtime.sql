@@ -109,10 +109,10 @@ begin
   if p_result is not null and (
     jsonb_typeof(p_result) <> 'object'
     or not (p_result ? 'outcome')
-    or p_result->>'outcome' not in ('win','draw','completed')
-    or jsonb_typeof(p_result->'winnerUserIds') <> 'array'
-    or jsonb_typeof(p_result->'details') is null
-    or jsonb_typeof(p_result->'endReason') <> 'string'
+    or (p_result->>'outcome') is distinct from all (array['win','draw','completed']::text[])
+    or jsonb_typeof(p_result->'winnerUserIds') is distinct from 'array'
+    or p_result->'details' is null
+    or jsonb_typeof(p_result->'endReason') is distinct from 'string'
   ) then
     raise exception 'The terminal result does not match the runtime result contract.';
   end if;
