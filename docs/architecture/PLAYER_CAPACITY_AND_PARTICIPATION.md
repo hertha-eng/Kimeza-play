@@ -1,6 +1,6 @@
 # Kimeza Play — Player Capacity and Participation Model
 
-**Status:** Architecture decision for Phase 3; implementation and database migration pending  
+**Status:** Phase 3 implementation in progress; migration source committed, deployment and end-to-end verification pending  
 **Applies to:** All catalogue games and future additions  
 **Product scope:** Rotary and Rotaract members only
 
@@ -45,12 +45,12 @@ The recommended product model is:
 - The platform administrator must configure approved host-selectable capacity pairs and separate absolute total-member and active-player safety ceilings before room creation is enabled.
 - Hosts may select only one of the approved capacity pairs; they cannot exceed either safety ceiling.
 - The platform safety ceilings and defaults are central configuration, not magic numbers repeated in game code.
-- Room membership, invitations, role changes, activity creation, invitation acceptance and launch all enforce the appropriate capacity on the server, transactionally.
-- If the room is full, joining/inviting is rejected with a clear message; no existing member is silently removed.
+- Active membership and watcher-to-player promotion are enforced at the database membership-write boundary, transactionally. All paths that increase occupancy must pass this boundary.
+- Pending invitations do not reserve seats; capacity is checked when an invitation is accepted. No existing member is silently removed.
 - Spectator capacity may be separately limited by platform policy, but watchers never count toward a game's active player requirement.
 - A room capacity change cannot reduce capacity below current occupancy. A reduction that would invalidate current occupancy must be rejected or deferred until seats are free.
 
-The initial defaults are 100/100. The approved host-selectable pairs and both absolute safety ceilings must still be entered and approved by a platform administrator as a required setup step. Until that configuration is valid and active, room creation and occupancy-increasing operations fail closed.
+The initial defaults are 100/100. The approved host-selectable pairs and both absolute safety ceilings must still be entered and approved by a platform administrator as a required setup step. Until that configuration is valid and active, room creation and occupancy-increasing operations fail closed. Existing rooms are grandfathered at migration time with capacities no lower than their current occupancy; safe exits and room closure remain available.
 
 ## 5. Role and seat lifecycle
 
@@ -125,13 +125,21 @@ The remaining games must receive explicit player-range and play-mode decisions b
 
 The live `game_room_sessions` table currently has no configured capacity columns. The current UI's count of active room players is not a hard capacity guarantee.
 
-Phase 3 implementation must therefore:
-1. Add explicit room capacity fields through a reviewed additive migration, with safe defaults for existing rooms.
-2. Enforce capacity in the authoritative room RPCs and every path that can add or promote a member.
-3. Validate activity participant count against the verified active room members and game configuration in the same transaction as invitation/activity creation and launch.
-4. Lock the exact participant roster and configuration/rules versions for the match.
-5. Persist a finite match roster ceiling compatible with the existing NOT NULL `matches.max_players` column.
-6. Keep legacy Word Chain RPCs and state shape working until the generic runtime has passed regression and end-to-end tests.
+The Phase 3 capacity slice now in the branch:
+1. Adds explicit `max_members` and `max_active_players` fields to room sessions and backfills existing rooms without reducing current occupancy.
+2. Uses a database trigger on room-member activation and role promotion as the authoritative transactional guard. It locks the parent room row before counting seats, covering legacy join/accept and Word Chain role-rotation paths.
+3. Requires an active platform policy for new rooms and occupancy-increasing membership changes; hosts select only approved capacity pairs.
+4. Exposes the approved options to the room-creation UI and returns the locked capacities when a room is opened.
+
+Still required before this feature is complete:
+- Review and locally validate the new migration and UI changes.
+- Add/verify database integration tests for concurrent joins, invitation acceptance, and watcher promotion.
+- Validate generic activity participant counts and launch against room capacity in the same transaction.
+- Lock the exact participant roster and configuration/rules versions for the match.
+- Persist a finite match roster ceiling compatible with the existing NOT NULL `matches.max_players` column.
+- Keep legacy Word Chain RPCs and state shape working until the generic runtime has passed regression and end-to-end tests.
+
+The migration is repository source only and has not been applied to the live project.
 
 The migration must inspect and preserve current RLS, grants/revokes, function ownership, pinned `search_path`, and existing room data. Do not deploy it to the live project without explicit approval.
 
