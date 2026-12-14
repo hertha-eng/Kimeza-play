@@ -24,10 +24,11 @@ The client must never be the authority for a game's state, legal actions, random
 
 ## Required persistence guarantees
 
-- Add a monotonically increasing state revision to each generic match and an append-only action/event log with a unique idempotency key per match.
+- Pin an exact server engine version onto each generic activity at creation from its game configuration, then copy that immutable version to the match at launch. Rules remain pinned through the existing match `rule_version`.
+- Add a monotonically increasing state revision to each generic match and an append-only action/event log with a unique request ID per match.
 - Concurrent actions must serialize through a match-row lock and expected-revision check. A stale request must be rejected and the client must reload state; it must never overwrite a newer state.
 - A repeated request ID must return the original committed outcome without applying the action or awarding points twice.
-- A completed result and its score-ledger entries must be committed atomically. Score entries use the participant's representation snapshot locked at launch; unrepresented play writes no organisational destination.
+- A completed result and its score-ledger entries must be committed atomically by the service-role-only commit RPC. Every participant receives one result award; score type is derived from the match and destinations come only from the participant's representation snapshot locked at launch. Unrepresented play writes no organisational destination.
 - The server derives the acting user from the verified JWT, never from a user ID supplied in the body.
 - Authenticated clients must not have direct write access to authoritative match state, event logs, results, or score ledger entries.
 - Service-role credentials must never be included in client code or returned to clients.
@@ -51,7 +52,7 @@ Adapters must be pure with respect to persistence and network access. The runtim
 ## Delivery order
 
 1. Add and test the server adapter contract and server-only registry without changing the client registry.
-2. Add the action/event persistence schema and service-role-only atomic commit RPC.
+2. Add pinned engine metadata, append-only action/event persistence, and the service-role-only atomic commit RPC.
 3. Add the authenticated Edge Function and strict request/response validation.
 4. Adapt one non-Word-Chain engine end-to-end, with server-generated randomness and adversarial/concurrency/idempotency tests. Keep its catalogue implementation status incomplete until every gate passes.
 5. Prove Word Chain parity separately before considering any migration of its existing RPC path.
