@@ -56,7 +56,7 @@ The eventual additive migration and server-side functions must enforce the same 
 1. Room creation: validate requested capacity against platform/game-neutral policy.
 2. Room join: lock the room row and reject a player join when active player slots are full.
 3. Invitation creation/acceptance: reserve or atomically claim a player slot; concurrent acceptances must not overfill the room.
-4. Role changes: switching watcher to player consumes a slot; switching player to watcher releases one.
+4. Player-role assignment and changes: switching watcher to player consumes a slot; switching player to watcher releases one. Provide a server-authorized role transition (or equivalent invitation role choice) with creator/host permissions and transactional capacity checks.
 5. Activity creation: selected participants must be active player members and fit the effective game/room limit.
 6. Match launch: re-check room state, capacity, active player membership, game rules and the accepted/ready participant set inside the transaction.
 7. Reconnection: reconnecting an existing active member must not consume a second slot.
@@ -64,7 +64,20 @@ The eventual additive migration and server-side functions must enforce the same 
 
 UI validation is helpful feedback only. Server-side transactional enforcement is authoritative.
 
-## 4. Existing database compatibility
+## 4. Existing room-role implementation gap
+
+Read-only inspection of the live room RPCs and application screen found a prerequisite gap that must be resolved as part of the capacity work:
+
+- `create_game_room_session` creates the room creator as an active player.
+- `join_game_room_session` adds a joining member as a watcher.
+- `invite_game_room_member` creates invitations as watchers.
+- `accept_game_room_invitation` activates the invitation while preserving its watcher role.
+- The live public schema has no room-member role-change RPC. The room screen currently selects only active members already marked as players and contains no watcher-to-player promotion control.
+- Both room tables have RLS enabled and authenticated users have no direct table privileges, so the client cannot safely solve this by directly updating `member_role`.
+
+Consequently, the current generic activity screen can only select members who are already active players; the existing room RPC flow does not provide the normal path for other members to become players. A secure, host-authorized role assignment/promotion path is a prerequisite for real multi-player room use, not merely a capacity enhancement. The additive backend design must support a room creator choosing player versus watcher when inviting, or a permitted host promoting/demoting a member, with capacity checked transactionally. Do not bypass RLS or grant broad direct table updates.
+
+## 5. Existing database compatibility
 
 The live `public.game_room_sessions` table currently has no explicit configured player-capacity column. The live `public.matches.max_players` column is `NOT NULL`, with a check requiring `min_players <= max_players`.
 
@@ -78,7 +91,7 @@ Therefore:
 
 Legacy `matches.turn_duration_seconds` and `match_duration_seconds` are also NOT NULL. Untimed games must not inherit those defaults as game rules; timer semantics belong in versioned game settings and the generic runtime.
 
-## 5. Universal runtime trust boundary
+## 6. Universal runtime trust boundary
 
 The client-side engine registry is a lookup and presentation aid, not a security boundary. The server must own:
 - Engine/game configuration allow-list and version selection.
@@ -90,15 +103,15 @@ The client-side engine registry is a lookup and presentation aid, not a security
 
 The client must not submit authoritative initial state, arbitrary next state, winner, score, or representation destination. A trusted server-side implementation must be selected after inspecting the current Supabase Edge Function/RPC deployment structure. Preserve the legacy Word Chain state shape and RPCs until the generic adapter path passes compatibility and regression tests.
 
-## 6. Phase 3 implementation order and gates
+## 7. Phase 3 implementation order and gates
 
 1. Inspect room creation/join/invitation/role-transition RPCs and the current deployed server-function layout.
-2. Define and test a pure capacity-policy helper covering finite and unbounded games, large player counts, watchers, invalid values and game-specific operational ceilings.
-3. Add explicit room capacity and transactional server enforcement in an additive migration, including concurrency-safe slot claiming and safe backfill.
-4. Correct generic launch to persist the resolved finite match limit and stop inserting a nullable game maximum.
-5. Define a game-neutral server runtime interface and trusted execution location; do not move authoritative logic to the client.
-6. Replace the Word Chain-shaped generic initial-state assumption while retaining the legacy Word Chain path.
-7. Implement action validation, state persistence, idempotency/concurrency controls, realtime and reconnection.
-8. Add automated tests and integration tests for room capacities larger than four, including a high-participant test fixture. Do not enable a real high-player game until its rules, engine, UI, server capacity and load behaviour are validated.
+3. Define and test a pure capacity-policy helper covering finite and unbounded games, large player counts, watchers, invalid values and game-specific operational ceilings.
+4. Add explicit room capacity and transactional server enforcement in an additive migration, including concurrency-safe slot claiming and safe backfill.
+5. Correct generic launch to persist the resolved finite match limit and stop inserting a nullable game maximum.
+6. Define a game-neutral server runtime interface and trusted execution location; do not move authoritative logic to the client.
+7. Replace the Word Chain-shaped generic initial-state assumption while retaining the legacy Word Chain path.
+8. Implement action validation, state persistence, idempotency/concurrency controls, realtime and reconnection.
+9. Add automated tests and integration tests for room capacities larger than four, including a high-participant test fixture. Do not enable a real high-player game until its rules, engine, UI, server capacity and load behaviour are validated.
 
 **Completion gate:** Typecheck and all automated tests pass; migration SQL is reviewed; room capacity is enforced server-side under concurrent joins/acceptances; Word Chain regressions pass; and the runtime has a documented trusted execution boundary. Live deployment and production traffic changes require separate explicit approval.
