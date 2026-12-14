@@ -98,14 +98,15 @@ export default function GameRoomsScreen() {
   }, []);
 
   useEffect(() => {
-    if (!supabase || !currentUserId) return;
+    const client = supabase;
+    if (!client || !currentUserId) return;
     let alive = true;
     const loadOptions = async () => {
       setRepresentationLoading(true);
       try {
         const [membershipResult, buddyMembershipResult] = await Promise.all([
-          supabase.from("club_memberships").select("club_id").eq("user_id", currentUserId).eq("status", "active"),
-          supabase.from("buddy_group_members").select("buddy_group_id").eq("user_id", currentUserId).eq("status", "active"),
+          client.from("club_memberships").select("club_id").eq("user_id", currentUserId).eq("status", "active"),
+          client.from("buddy_group_members").select("buddy_group_id").eq("user_id", currentUserId).eq("status", "active"),
         ]);
         if (membershipResult.error) throw membershipResult.error;
         if (buddyMembershipResult.error) throw buddyMembershipResult.error;
@@ -117,7 +118,7 @@ export default function GameRoomsScreen() {
         ];
 
         if (buddyGroupIds.length) {
-          const { data, error: groupError } = await supabase.from("buddy_groups")
+          const { data, error: groupError } = await client.from("buddy_groups")
             .select("id,name").in("id", buddyGroupIds).order("name");
           if (groupError) throw groupError;
           for (const group of (data ?? []) as Array<{ id: string; name: string }>) {
@@ -126,7 +127,7 @@ export default function GameRoomsScreen() {
         }
 
         if (clubIds.length) {
-          const { data, error: clubError } = await supabase.from("clubs")
+          const { data, error: clubError } = await client.from("clubs")
             .select("id,name,zone_id").in("id", clubIds).eq("status", "approved").order("name");
           if (clubError) throw clubError;
           const clubs = (data ?? []) as Array<{ id: string; name: string; zone_id: string }>;
@@ -134,7 +135,7 @@ export default function GameRoomsScreen() {
 
           const zoneIds = [...new Set(clubs.map(club => club.zone_id))];
           if (zoneIds.length) {
-            const { data: zoneData, error: zoneError } = await supabase.from("zones")
+            const { data: zoneData, error: zoneError } = await client.from("zones")
               .select("id,name,district_id").in("id", zoneIds).eq("status", "approved").order("name");
             if (zoneError) throw zoneError;
             const zones = (zoneData ?? []) as Array<{ id: string; name: string; district_id: string }>;
@@ -142,7 +143,7 @@ export default function GameRoomsScreen() {
 
             const districtIds = [...new Set(zones.map(zone => zone.district_id))];
             if (districtIds.length) {
-              const { data: districtData, error: districtError } = await supabase.from("districts")
+              const { data: districtData, error: districtError } = await client.from("districts")
                 .select("id,name").in("id", districtIds).eq("status", "approved").order("name");
               if (districtError) throw districtError;
               for (const district of (districtData ?? []) as Array<{ id: string; name: string }>) {
