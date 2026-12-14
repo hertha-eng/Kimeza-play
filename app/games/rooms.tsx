@@ -140,8 +140,17 @@ export default function GameRoomsScreen() {
       setCapacityPolicyMessage(response?.available
         ? ""
         : response?.message || "Room creation is awaiting platform administrator configuration.");
-    }).finally(() => {
+    }).then(() => {
       if (alive) setCapacityLoading(false);
+    }, (cause: unknown) => {
+      if (alive) {
+        setCapacityOptions([]);
+        setSelectedCapacity(null);
+        setCapacityPolicyMessage(cause instanceof Error
+          ? cause.message
+          : "Could not load the platform room-capacity policy.");
+        setCapacityLoading(false);
+      }
     });
     return () => { alive = false; };
   }, [currentUserId]);
