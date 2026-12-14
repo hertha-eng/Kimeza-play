@@ -165,6 +165,12 @@ or Ludo multiplayer or launchable.
 - [ ] Verify expiry, closure, queues and room membership transitions against a deployed test environment.
 
 ### Phase 3 — Universal match runtime
+
+First Phase 3 implementation slice (committed; local verification pending):
+- Added `src/games/room-capacity.ts` with game-neutral contracts for total room-member capacity, active-player capacity, occupancy snapshots, watcher promotion and safe capacity reductions.
+- Added eight tests in `src/games/room-capacity.test.mjs` and included them in `npm test`.
+- This is a pure TypeScript preflight contract only. It does not yet change the room UI, database schema or server enforcement.
+
 - [ ] Define a trusted server-side engine execution boundary; client-side registry execution must never be authoritative for game actions or results.
 - [ ] Initialise each match through its registered server-side engine adapter; do not accept client-supplied initial game state.
 - [ ] Remove the Word Chain-only root-state assumption from generic launch while preserving the legacy Word Chain RPC contract until its adapter is fully migrated.
