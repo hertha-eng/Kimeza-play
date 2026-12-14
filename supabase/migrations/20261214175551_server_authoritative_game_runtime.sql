@@ -109,7 +109,7 @@ begin
   if p_result is not null and (
     jsonb_typeof(p_result) <> 'object'
     or not (p_result ? 'outcome')
-    or (p_result->>'outcome') is distinct from all (array['win','draw','completed']::text[])
+    or coalesce(p_result->>'outcome' not in ('win','draw','completed'), true)
     or jsonb_typeof(p_result->'winnerUserIds') is distinct from 'array'
     or p_result->'details' is null
     or jsonb_typeof(p_result->'endReason') is distinct from 'string'
