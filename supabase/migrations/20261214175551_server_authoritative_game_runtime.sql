@@ -58,8 +58,13 @@ $function$;
 revoke all on function private.pin_game_activity_engine_version() from public, anon, authenticated, service_role;
 
 drop trigger if exists game_activity_engine_version_pin on public.game_activities;
-create trigger game_activity_engine_version_pin
-  before insert or update of engine_version on public.game_activities
+drop trigger if exists game_activity_engine_version_pin_insert on public.game_activities;
+drop trigger if exists game_activity_engine_version_pin_update on public.game_activities;
+create trigger game_activity_engine_version_pin_insert
+  before insert on public.game_activities
+  for each row execute function private.pin_game_activity_engine_version();
+create trigger game_activity_engine_version_pin_update
+  before update of engine_version on public.game_activities
   for each row execute function private.pin_game_activity_engine_version();
 
 create or replace function private.pin_match_engine_version()
