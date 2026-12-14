@@ -76,3 +76,9 @@ test("rejects terminal winners who are not match participants", () => {
   assert.match(migration, /A result winner must be a participant in this match/i);
   assert.match(migration, /jsonb_array_elements_text\(p_result->'winnerUserIds'\)/i);
 });
+
+test("uses separate insert and update triggers to pin activity engine versions", () => {
+  assert.match(migration, /before insert on public\.game_activities/i);
+  assert.match(migration, /before update of engine_version on public\.game_activities/i);
+  assert.doesNotMatch(migration, /before insert or update of engine_version on public\.game_activities/i);
+});
