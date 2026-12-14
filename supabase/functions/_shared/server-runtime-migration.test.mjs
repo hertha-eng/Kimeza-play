@@ -40,7 +40,7 @@ test("derives score type and destination from the locked match participant", () 
   assert.match(migration, /case when v_match\.is_official then 'official_competition' else 'game' end/i);
   assert.match(migration, /v_participant\.representation/i);
   assert.match(migration, /v_participant\.represented_entity_id/i);
-  assert.match(migration, /v_participant\.representation_locked_at is not null/i);
+  assert.match(migration, /mp\.representation_locked_at is not null/i);
   assert.doesNotMatch(migration, /p_destination_scope|p_destination_entity_id/i);
 });
 
