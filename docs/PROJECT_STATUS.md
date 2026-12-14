@@ -90,7 +90,10 @@ The user confirmed that the architecture must accommodate games with many partic
 
 Only active player members consume room player slots; watchers are separate. The effective activity maximum is the minimum applicable finite bound. The match launch must persist a finite resolved `matches.max_players` because the live column is NOT NULL; the actual selected roster remains separately recorded. No numeric platform ceiling or default room capacity has been invented pending usage and load/performance review.
 
+**Additional room-role blocker found during live read-only inspection:** room creation makes only the creator an active player; joining by code and inviting members both default to watcher; accepting an invitation preserves watcher role. There is no room-member role-change RPC, and the room screen offers no watcher-to-player promotion. RLS is enabled and authenticated users have no direct table privileges, so direct client updates are not an acceptable workaround. A secure host-authorized player/watcher assignment and promotion/demotion flow must be implemented alongside capacity enforcement before genuine multi-player room use can work.
+
 Phase 3 implementation order:
+- Implement secure room player/watcher assignment and promotion/demotion, with host authorization and transactional capacity checks.
 - Inspect all room create/join/invite/accept/role-change RPCs and server runtime deployment layout.
 - Add a pure, tested capacity policy.
 - Design additive room capacity schema and transactional slot enforcement.
