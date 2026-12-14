@@ -194,11 +194,1479 @@ begin
   for share;
 
   if not found or v_policy.is_active is distinct from true
+     or v_policy.default_max_members < 1
+     or v_policy.default_max_active_players < 1
+     or v_policy.default_max_active_players > v_policy.default_max_members
      or v_policy.max_members_ceiling is null
      or v_policy.max_active_players_ceiling is null
+     or v_policy.max_members_ceiling < v_policy.default_max_members
+     or v_policy.max_active_players_ceiling < v_policy.default_max_active_players
+     or v_policy.max_active_players_ceiling > v_policy.max_members_ceiling
      or jsonb_typeof(v_policy.allowed_capacity_options) <> 'array'
-     or jsonb_array_length(v_policy.allowed_capacity_options) = 0 then
-    raise exception 'Room creation is temporarily unavailable because the platform administrator has not configured room capacity.';
+     or jsonb_array_length(v_policy.allowed_capacity_options) = 0
+     or not exists (
+       select 1
+       from jsonb_array_elements(v_policy.allowed_capacity_options) as opt(option)
+       where jsonb_typeof(opt.option) = 'object'
+         and (opt.option->>'max_members') ~ '^[1-9][0-9]*
+
+  if p_max_members is null and p_max_active_players is null then
+    v_max_members := v_policy.default_max_members;
+    v_max_active_players := v_policy.default_max_active_players;
+  elsif p_max_members is null or p_max_active_players is null then
+    raise exception 'Choose both total room capacity and active-player capacity.';
+  else
+    v_max_members := p_max_members;
+    v_max_active_players := p_max_active_players;
+  end if;
+
+  if v_max_members < 1 or v_max_active_players < 1
+     or v_max_active_players > v_max_members
+     or v_max_members > v_policy.max_members_ceiling
+     or v_max_active_players > v_policy.max_active_players_ceiling
+     or not exists (
+       select 1
+       from jsonb_array_elements(v_policy.allowed_capacity_options) as opt(option)
+       where jsonb_typeof(opt.option) = 'object'
+         and (opt.option->>'max_members') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_members')::numeric = v_max_members
+         and (opt.option->>'max_active_players')::numeric = v_max_active_players
+     ) then
+    raise exception 'That room capacity pair is not approved by the platform administrator.';
+  end if;
+
+  loop
+    v_code := upper(substr(encode(extensions.gen_random_bytes(6), 'hex'), 1, 6));
+    exit when not exists (
+      select 1 from public.game_room_sessions where room_code = v_code
+    );
+  end loop;
+
+  insert into public.game_room_sessions(
+    title, created_by, room_code, status, expires_at,
+    max_members, max_active_players
+  )
+  values (
+    left(coalesce(nullif(trim(p_title), ''), 'Kimeza Game Room'), 60),
+    v_uid, v_code, 'open',
+    clock_timestamp() + make_interval(mins => p_expires_minutes),
+    v_max_members, v_max_active_players
+  )
+  returning * into v_session;
+
+  -- The creator occupies one active player seat immediately.
+  insert into public.game_room_members(
+    room_session_id, user_id, member_role, status, invited_by, joined_at
+  )
+  values (
+    v_session.id, v_uid, 'player', 'active', v_uid, clock_timestamp()
+  );
+
+  return jsonb_build_object(
+    'id', v_session.id,
+    'title', v_session.title,
+    'room_code', v_session.room_code,
+    'status', v_session.status,
+    'expires_at', v_session.expires_at,
+    'created_by', v_session.created_by,
+    'max_members', v_session.max_members,
+    'max_active_players', v_session.max_active_players
+  );
+end;
+$function$;
+
+revoke all on function private.create_game_room_session_internal(text, integer, integer, integer)
+  from public, anon, authenticated;
+
+create or replace function public.create_game_room_session(
+  p_title text,
+  p_expires_minutes integer default 120
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, null, null
+  );
+$function$;
+
+create or replace function public.create_game_room_session_with_capacity(
+  p_title text,
+  p_expires_minutes integer,
+  p_max_members integer,
+  p_max_active_players integer
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, p_max_members, p_max_active_players
+  );
+$function$;
+
+create or replace function public.get_available_room_capacity_options()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_policy public.platform_room_capacity_policy%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view room capacity options.';
+  end if;
+
+  if not exists (
+    select 1 from public.club_memberships
+    where user_id = v_uid and status = 'active'::public.membership_status
+  ) then
+    raise exception 'An active club membership is required to create Kimeza rooms.';
+  end if;
+
+  select * into v_policy
+  from public.platform_room_capacity_policy
+  where singleton = true;
+
+  if not found or v_policy.is_active is distinct from true
+     or v_policy.default_max_members < 1
+     or v_policy.default_max_active_players < 1
+     or v_policy.default_max_active_players > v_policy.default_max_members
+     or v_policy.max_members_ceiling is null
+     or v_policy.max_active_players_ceiling is null
+     or v_policy.max_members_ceiling < v_policy.default_max_members
+     or v_policy.max_active_players_ceiling < v_policy.default_max_active_players
+     or v_policy.max_active_players_ceiling > v_policy.max_members_ceiling
+     or jsonb_typeof(v_policy.allowed_capacity_options) <> 'array'
+     or jsonb_array_length(v_policy.allowed_capacity_options) = 0
+     or not exists (
+       select 1
+       from jsonb_array_elements(v_policy.allowed_capacity_options) as opt(option)
+       where jsonb_typeof(opt.option) = 'object'
+         and (opt.option->>'max_members') ~ '^[1-9][0-9]*
+
+  return jsonb_build_object(
+    'available', true,
+    'default', jsonb_build_object(
+      'max_members', v_policy.default_max_members,
+      'max_active_players', v_policy.default_max_active_players
+    ),
+    'options', v_policy.allowed_capacity_options
+  );
+end;
+$function$;
+
+create or replace function public.get_game_room_session(p_room_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view this room.';
+  end if;
+
+  if not exists (
+    select 1 from public.game_room_members
+    where room_session_id = p_room_session_id
+      and user_id = v_uid and status = 'active'
+  ) then
+    raise exception 'Join this room to view its details.';
+  end if;
+
+  select jsonb_build_object(
+    'id', s.id,
+    'title', s.title,
+    'created_by', s.created_by,
+    'room_code', s.room_code,
+    'status', s.status,
+    'expires_at', s.expires_at,
+    'created_at', s.created_at,
+    'closed_at', s.closed_at,
+    'max_members', s.max_members,
+    'max_active_players', s.max_active_players,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', m.user_id,
+        'display_name', p.display_name,
+        'avatar_url', p.avatar_url,
+        'member_role', m.member_role,
+        'status', m.status,
+        'joined_at', m.joined_at
+      ) order by m.joined_at nulls last)
+      from public.game_room_members m
+      join public.profiles p on p.id = m.user_id
+      where m.room_session_id = s.id and m.status = 'active'
+    ), '[]'::jsonb)
+  ) into v_result
+  from public.game_room_sessions s
+  where s.id = p_room_session_id;
+
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.create_game_room_session(text, integer) from public, anon;
+revoke all on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  from public, anon;
+revoke all on function public.get_available_room_capacity_options() from public, anon;
+revoke all on function public.get_game_room_session(uuid) from public, anon;
+
+grant execute on function public.create_game_room_session(text, integer) to authenticated;
+grant execute on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  to authenticated;
+grant execute on function public.get_available_room_capacity_options() to authenticated;
+grant execute on function public.get_game_room_session(uuid) to authenticated;
+
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*
+
+  if p_max_members is null and p_max_active_players is null then
+    v_max_members := v_policy.default_max_members;
+    v_max_active_players := v_policy.default_max_active_players;
+  elsif p_max_members is null or p_max_active_players is null then
+    raise exception 'Choose both total room capacity and active-player capacity.';
+  else
+    v_max_members := p_max_members;
+    v_max_active_players := p_max_active_players;
+  end if;
+
+  if v_max_members < 1 or v_max_active_players < 1
+     or v_max_active_players > v_max_members
+     or v_max_members > v_policy.max_members_ceiling
+     or v_max_active_players > v_policy.max_active_players_ceiling
+     or not exists (
+       select 1
+       from jsonb_array_elements(v_policy.allowed_capacity_options) as opt(option)
+       where jsonb_typeof(opt.option) = 'object'
+         and (opt.option->>'max_members') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_members')::numeric = v_max_members
+         and (opt.option->>'max_active_players')::numeric = v_max_active_players
+     ) then
+    raise exception 'That room capacity pair is not approved by the platform administrator.';
+  end if;
+
+  loop
+    v_code := upper(substr(encode(extensions.gen_random_bytes(6), 'hex'), 1, 6));
+    exit when not exists (
+      select 1 from public.game_room_sessions where room_code = v_code
+    );
+  end loop;
+
+  insert into public.game_room_sessions(
+    title, created_by, room_code, status, expires_at,
+    max_members, max_active_players
+  )
+  values (
+    left(coalesce(nullif(trim(p_title), ''), 'Kimeza Game Room'), 60),
+    v_uid, v_code, 'open',
+    clock_timestamp() + make_interval(mins => p_expires_minutes),
+    v_max_members, v_max_active_players
+  )
+  returning * into v_session;
+
+  -- The creator occupies one active player seat immediately.
+  insert into public.game_room_members(
+    room_session_id, user_id, member_role, status, invited_by, joined_at
+  )
+  values (
+    v_session.id, v_uid, 'player', 'active', v_uid, clock_timestamp()
+  );
+
+  return jsonb_build_object(
+    'id', v_session.id,
+    'title', v_session.title,
+    'room_code', v_session.room_code,
+    'status', v_session.status,
+    'expires_at', v_session.expires_at,
+    'created_by', v_session.created_by,
+    'max_members', v_session.max_members,
+    'max_active_players', v_session.max_active_players
+  );
+end;
+$function$;
+
+revoke all on function private.create_game_room_session_internal(text, integer, integer, integer)
+  from public, anon, authenticated;
+
+create or replace function public.create_game_room_session(
+  p_title text,
+  p_expires_minutes integer default 120
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, null, null
+  );
+$function$;
+
+create or replace function public.create_game_room_session_with_capacity(
+  p_title text,
+  p_expires_minutes integer,
+  p_max_members integer,
+  p_max_active_players integer
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, p_max_members, p_max_active_players
+  );
+$function$;
+
+create or replace function public.get_available_room_capacity_options()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_policy public.platform_room_capacity_policy%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view room capacity options.';
+  end if;
+
+  if not exists (
+    select 1 from public.club_memberships
+    where user_id = v_uid and status = 'active'::public.membership_status
+  ) then
+    raise exception 'An active club membership is required to create Kimeza rooms.';
+  end if;
+
+  select * into v_policy
+  from public.platform_room_capacity_policy
+  where singleton = true;
+
+  if not found or v_policy.is_active is distinct from true then
+    return jsonb_build_object(
+      'available', false,
+      'message', 'Room creation is awaiting platform administrator configuration.',
+      'options', '[]'::jsonb
+    );
+  end if;
+
+  return jsonb_build_object(
+    'available', true,
+    'default', jsonb_build_object(
+      'max_members', v_policy.default_max_members,
+      'max_active_players', v_policy.default_max_active_players
+    ),
+    'options', v_policy.allowed_capacity_options
+  );
+end;
+$function$;
+
+create or replace function public.get_game_room_session(p_room_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view this room.';
+  end if;
+
+  if not exists (
+    select 1 from public.game_room_members
+    where room_session_id = p_room_session_id
+      and user_id = v_uid and status = 'active'
+  ) then
+    raise exception 'Join this room to view its details.';
+  end if;
+
+  select jsonb_build_object(
+    'id', s.id,
+    'title', s.title,
+    'created_by', s.created_by,
+    'room_code', s.room_code,
+    'status', s.status,
+    'expires_at', s.expires_at,
+    'created_at', s.created_at,
+    'closed_at', s.closed_at,
+    'max_members', s.max_members,
+    'max_active_players', s.max_active_players,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', m.user_id,
+        'display_name', p.display_name,
+        'avatar_url', p.avatar_url,
+        'member_role', m.member_role,
+        'status', m.status,
+        'joined_at', m.joined_at
+      ) order by m.joined_at nulls last)
+      from public.game_room_members m
+      join public.profiles p on p.id = m.user_id
+      where m.room_session_id = s.id and m.status = 'active'
+    ), '[]'::jsonb)
+  ) into v_result
+  from public.game_room_sessions s
+  where s.id = p_room_session_id;
+
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.create_game_room_session(text, integer) from public, anon;
+revoke all on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  from public, anon;
+revoke all on function public.get_available_room_capacity_options() from public, anon;
+revoke all on function public.get_game_room_session(uuid) from public, anon;
+
+grant execute on function public.create_game_room_session(text, integer) to authenticated;
+grant execute on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  to authenticated;
+grant execute on function public.get_available_room_capacity_options() to authenticated;
+grant execute on function public.get_game_room_session(uuid) to authenticated;
+
+         and (opt.option->>'max_members')::numeric = v_policy.default_max_members
+         and (opt.option->>'max_active_players')::numeric = v_policy.default_max_active_players
+     ) then
+    raise exception 'Room creation is temporarily unavailable because the platform administrator has not configured a valid room capacity policy.';
+  end if;
+
+  if p_max_members is null and p_max_active_players is null then
+    v_max_members := v_policy.default_max_members;
+    v_max_active_players := v_policy.default_max_active_players;
+  elsif p_max_members is null or p_max_active_players is null then
+    raise exception 'Choose both total room capacity and active-player capacity.';
+  else
+    v_max_members := p_max_members;
+    v_max_active_players := p_max_active_players;
+  end if;
+
+  if v_max_members < 1 or v_max_active_players < 1
+     or v_max_active_players > v_max_members
+     or v_max_members > v_policy.max_members_ceiling
+     or v_max_active_players > v_policy.max_active_players_ceiling
+     or not exists (
+       select 1
+       from jsonb_array_elements(v_policy.allowed_capacity_options) as opt(option)
+       where jsonb_typeof(opt.option) = 'object'
+         and (opt.option->>'max_members') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_members')::numeric = v_max_members
+         and (opt.option->>'max_active_players')::numeric = v_max_active_players
+     ) then
+    raise exception 'That room capacity pair is not approved by the platform administrator.';
+  end if;
+
+  loop
+    v_code := upper(substr(encode(extensions.gen_random_bytes(6), 'hex'), 1, 6));
+    exit when not exists (
+      select 1 from public.game_room_sessions where room_code = v_code
+    );
+  end loop;
+
+  insert into public.game_room_sessions(
+    title, created_by, room_code, status, expires_at,
+    max_members, max_active_players
+  )
+  values (
+    left(coalesce(nullif(trim(p_title), ''), 'Kimeza Game Room'), 60),
+    v_uid, v_code, 'open',
+    clock_timestamp() + make_interval(mins => p_expires_minutes),
+    v_max_members, v_max_active_players
+  )
+  returning * into v_session;
+
+  -- The creator occupies one active player seat immediately.
+  insert into public.game_room_members(
+    room_session_id, user_id, member_role, status, invited_by, joined_at
+  )
+  values (
+    v_session.id, v_uid, 'player', 'active', v_uid, clock_timestamp()
+  );
+
+  return jsonb_build_object(
+    'id', v_session.id,
+    'title', v_session.title,
+    'room_code', v_session.room_code,
+    'status', v_session.status,
+    'expires_at', v_session.expires_at,
+    'created_by', v_session.created_by,
+    'max_members', v_session.max_members,
+    'max_active_players', v_session.max_active_players
+  );
+end;
+$function$;
+
+revoke all on function private.create_game_room_session_internal(text, integer, integer, integer)
+  from public, anon, authenticated;
+
+create or replace function public.create_game_room_session(
+  p_title text,
+  p_expires_minutes integer default 120
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, null, null
+  );
+$function$;
+
+create or replace function public.create_game_room_session_with_capacity(
+  p_title text,
+  p_expires_minutes integer,
+  p_max_members integer,
+  p_max_active_players integer
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, p_max_members, p_max_active_players
+  );
+$function$;
+
+create or replace function public.get_available_room_capacity_options()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_policy public.platform_room_capacity_policy%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view room capacity options.';
+  end if;
+
+  if not exists (
+    select 1 from public.club_memberships
+    where user_id = v_uid and status = 'active'::public.membership_status
+  ) then
+    raise exception 'An active club membership is required to create Kimeza rooms.';
+  end if;
+
+  select * into v_policy
+  from public.platform_room_capacity_policy
+  where singleton = true;
+
+  if not found or v_policy.is_active is distinct from true then
+    return jsonb_build_object(
+      'available', false,
+      'message', 'Room creation is awaiting platform administrator configuration.',
+      'options', '[]'::jsonb
+    );
+  end if;
+
+  return jsonb_build_object(
+    'available', true,
+    'default', jsonb_build_object(
+      'max_members', v_policy.default_max_members,
+      'max_active_players', v_policy.default_max_active_players
+    ),
+    'options', v_policy.allowed_capacity_options
+  );
+end;
+$function$;
+
+create or replace function public.get_game_room_session(p_room_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view this room.';
+  end if;
+
+  if not exists (
+    select 1 from public.game_room_members
+    where room_session_id = p_room_session_id
+      and user_id = v_uid and status = 'active'
+  ) then
+    raise exception 'Join this room to view its details.';
+  end if;
+
+  select jsonb_build_object(
+    'id', s.id,
+    'title', s.title,
+    'created_by', s.created_by,
+    'room_code', s.room_code,
+    'status', s.status,
+    'expires_at', s.expires_at,
+    'created_at', s.created_at,
+    'closed_at', s.closed_at,
+    'max_members', s.max_members,
+    'max_active_players', s.max_active_players,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', m.user_id,
+        'display_name', p.display_name,
+        'avatar_url', p.avatar_url,
+        'member_role', m.member_role,
+        'status', m.status,
+        'joined_at', m.joined_at
+      ) order by m.joined_at nulls last)
+      from public.game_room_members m
+      join public.profiles p on p.id = m.user_id
+      where m.room_session_id = s.id and m.status = 'active'
+    ), '[]'::jsonb)
+  ) into v_result
+  from public.game_room_sessions s
+  where s.id = p_room_session_id;
+
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.create_game_room_session(text, integer) from public, anon;
+revoke all on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  from public, anon;
+revoke all on function public.get_available_room_capacity_options() from public, anon;
+revoke all on function public.get_game_room_session(uuid) from public, anon;
+
+grant execute on function public.create_game_room_session(text, integer) to authenticated;
+grant execute on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  to authenticated;
+grant execute on function public.get_available_room_capacity_options() to authenticated;
+grant execute on function public.get_game_room_session(uuid) to authenticated;
+
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*
+
+  return jsonb_build_object(
+    'available', true,
+    'default', jsonb_build_object(
+      'max_members', v_policy.default_max_members,
+      'max_active_players', v_policy.default_max_active_players
+    ),
+    'options', v_policy.allowed_capacity_options
+  );
+end;
+$function$;
+
+create or replace function public.get_game_room_session(p_room_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view this room.';
+  end if;
+
+  if not exists (
+    select 1 from public.game_room_members
+    where room_session_id = p_room_session_id
+      and user_id = v_uid and status = 'active'
+  ) then
+    raise exception 'Join this room to view its details.';
+  end if;
+
+  select jsonb_build_object(
+    'id', s.id,
+    'title', s.title,
+    'created_by', s.created_by,
+    'room_code', s.room_code,
+    'status', s.status,
+    'expires_at', s.expires_at,
+    'created_at', s.created_at,
+    'closed_at', s.closed_at,
+    'max_members', s.max_members,
+    'max_active_players', s.max_active_players,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', m.user_id,
+        'display_name', p.display_name,
+        'avatar_url', p.avatar_url,
+        'member_role', m.member_role,
+        'status', m.status,
+        'joined_at', m.joined_at
+      ) order by m.joined_at nulls last)
+      from public.game_room_members m
+      join public.profiles p on p.id = m.user_id
+      where m.room_session_id = s.id and m.status = 'active'
+    ), '[]'::jsonb)
+  ) into v_result
+  from public.game_room_sessions s
+  where s.id = p_room_session_id;
+
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.create_game_room_session(text, integer) from public, anon;
+revoke all on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  from public, anon;
+revoke all on function public.get_available_room_capacity_options() from public, anon;
+revoke all on function public.get_game_room_session(uuid) from public, anon;
+
+grant execute on function public.create_game_room_session(text, integer) to authenticated;
+grant execute on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  to authenticated;
+grant execute on function public.get_available_room_capacity_options() to authenticated;
+grant execute on function public.get_game_room_session(uuid) to authenticated;
+
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*
+
+  if p_max_members is null and p_max_active_players is null then
+    v_max_members := v_policy.default_max_members;
+    v_max_active_players := v_policy.default_max_active_players;
+  elsif p_max_members is null or p_max_active_players is null then
+    raise exception 'Choose both total room capacity and active-player capacity.';
+  else
+    v_max_members := p_max_members;
+    v_max_active_players := p_max_active_players;
+  end if;
+
+  if v_max_members < 1 or v_max_active_players < 1
+     or v_max_active_players > v_max_members
+     or v_max_members > v_policy.max_members_ceiling
+     or v_max_active_players > v_policy.max_active_players_ceiling
+     or not exists (
+       select 1
+       from jsonb_array_elements(v_policy.allowed_capacity_options) as opt(option)
+       where jsonb_typeof(opt.option) = 'object'
+         and (opt.option->>'max_members') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_members')::numeric = v_max_members
+         and (opt.option->>'max_active_players')::numeric = v_max_active_players
+     ) then
+    raise exception 'That room capacity pair is not approved by the platform administrator.';
+  end if;
+
+  loop
+    v_code := upper(substr(encode(extensions.gen_random_bytes(6), 'hex'), 1, 6));
+    exit when not exists (
+      select 1 from public.game_room_sessions where room_code = v_code
+    );
+  end loop;
+
+  insert into public.game_room_sessions(
+    title, created_by, room_code, status, expires_at,
+    max_members, max_active_players
+  )
+  values (
+    left(coalesce(nullif(trim(p_title), ''), 'Kimeza Game Room'), 60),
+    v_uid, v_code, 'open',
+    clock_timestamp() + make_interval(mins => p_expires_minutes),
+    v_max_members, v_max_active_players
+  )
+  returning * into v_session;
+
+  -- The creator occupies one active player seat immediately.
+  insert into public.game_room_members(
+    room_session_id, user_id, member_role, status, invited_by, joined_at
+  )
+  values (
+    v_session.id, v_uid, 'player', 'active', v_uid, clock_timestamp()
+  );
+
+  return jsonb_build_object(
+    'id', v_session.id,
+    'title', v_session.title,
+    'room_code', v_session.room_code,
+    'status', v_session.status,
+    'expires_at', v_session.expires_at,
+    'created_by', v_session.created_by,
+    'max_members', v_session.max_members,
+    'max_active_players', v_session.max_active_players
+  );
+end;
+$function$;
+
+revoke all on function private.create_game_room_session_internal(text, integer, integer, integer)
+  from public, anon, authenticated;
+
+create or replace function public.create_game_room_session(
+  p_title text,
+  p_expires_minutes integer default 120
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, null, null
+  );
+$function$;
+
+create or replace function public.create_game_room_session_with_capacity(
+  p_title text,
+  p_expires_minutes integer,
+  p_max_members integer,
+  p_max_active_players integer
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, p_max_members, p_max_active_players
+  );
+$function$;
+
+create or replace function public.get_available_room_capacity_options()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_policy public.platform_room_capacity_policy%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view room capacity options.';
+  end if;
+
+  if not exists (
+    select 1 from public.club_memberships
+    where user_id = v_uid and status = 'active'::public.membership_status
+  ) then
+    raise exception 'An active club membership is required to create Kimeza rooms.';
+  end if;
+
+  select * into v_policy
+  from public.platform_room_capacity_policy
+  where singleton = true;
+
+  if not found or v_policy.is_active is distinct from true then
+    return jsonb_build_object(
+      'available', false,
+      'message', 'Room creation is awaiting platform administrator configuration.',
+      'options', '[]'::jsonb
+    );
+  end if;
+
+  return jsonb_build_object(
+    'available', true,
+    'default', jsonb_build_object(
+      'max_members', v_policy.default_max_members,
+      'max_active_players', v_policy.default_max_active_players
+    ),
+    'options', v_policy.allowed_capacity_options
+  );
+end;
+$function$;
+
+create or replace function public.get_game_room_session(p_room_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view this room.';
+  end if;
+
+  if not exists (
+    select 1 from public.game_room_members
+    where room_session_id = p_room_session_id
+      and user_id = v_uid and status = 'active'
+  ) then
+    raise exception 'Join this room to view its details.';
+  end if;
+
+  select jsonb_build_object(
+    'id', s.id,
+    'title', s.title,
+    'created_by', s.created_by,
+    'room_code', s.room_code,
+    'status', s.status,
+    'expires_at', s.expires_at,
+    'created_at', s.created_at,
+    'closed_at', s.closed_at,
+    'max_members', s.max_members,
+    'max_active_players', s.max_active_players,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', m.user_id,
+        'display_name', p.display_name,
+        'avatar_url', p.avatar_url,
+        'member_role', m.member_role,
+        'status', m.status,
+        'joined_at', m.joined_at
+      ) order by m.joined_at nulls last)
+      from public.game_room_members m
+      join public.profiles p on p.id = m.user_id
+      where m.room_session_id = s.id and m.status = 'active'
+    ), '[]'::jsonb)
+  ) into v_result
+  from public.game_room_sessions s
+  where s.id = p_room_session_id;
+
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.create_game_room_session(text, integer) from public, anon;
+revoke all on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  from public, anon;
+revoke all on function public.get_available_room_capacity_options() from public, anon;
+revoke all on function public.get_game_room_session(uuid) from public, anon;
+
+grant execute on function public.create_game_room_session(text, integer) to authenticated;
+grant execute on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  to authenticated;
+grant execute on function public.get_available_room_capacity_options() to authenticated;
+grant execute on function public.get_game_room_session(uuid) to authenticated;
+
+         and (opt.option->>'max_members')::numeric = v_policy.default_max_members
+         and (opt.option->>'max_active_players')::numeric = v_policy.default_max_active_players
+     ) then
+    raise exception 'Room creation is temporarily unavailable because the platform administrator has not configured a valid room capacity policy.';
+  end if;
+
+  if p_max_members is null and p_max_active_players is null then
+    v_max_members := v_policy.default_max_members;
+    v_max_active_players := v_policy.default_max_active_players;
+  elsif p_max_members is null or p_max_active_players is null then
+    raise exception 'Choose both total room capacity and active-player capacity.';
+  else
+    v_max_members := p_max_members;
+    v_max_active_players := p_max_active_players;
+  end if;
+
+  if v_max_members < 1 or v_max_active_players < 1
+     or v_max_active_players > v_max_members
+     or v_max_members > v_policy.max_members_ceiling
+     or v_max_active_players > v_policy.max_active_players_ceiling
+     or not exists (
+       select 1
+       from jsonb_array_elements(v_policy.allowed_capacity_options) as opt(option)
+       where jsonb_typeof(opt.option) = 'object'
+         and (opt.option->>'max_members') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_members')::numeric = v_max_members
+         and (opt.option->>'max_active_players')::numeric = v_max_active_players
+     ) then
+    raise exception 'That room capacity pair is not approved by the platform administrator.';
+  end if;
+
+  loop
+    v_code := upper(substr(encode(extensions.gen_random_bytes(6), 'hex'), 1, 6));
+    exit when not exists (
+      select 1 from public.game_room_sessions where room_code = v_code
+    );
+  end loop;
+
+  insert into public.game_room_sessions(
+    title, created_by, room_code, status, expires_at,
+    max_members, max_active_players
+  )
+  values (
+    left(coalesce(nullif(trim(p_title), ''), 'Kimeza Game Room'), 60),
+    v_uid, v_code, 'open',
+    clock_timestamp() + make_interval(mins => p_expires_minutes),
+    v_max_members, v_max_active_players
+  )
+  returning * into v_session;
+
+  -- The creator occupies one active player seat immediately.
+  insert into public.game_room_members(
+    room_session_id, user_id, member_role, status, invited_by, joined_at
+  )
+  values (
+    v_session.id, v_uid, 'player', 'active', v_uid, clock_timestamp()
+  );
+
+  return jsonb_build_object(
+    'id', v_session.id,
+    'title', v_session.title,
+    'room_code', v_session.room_code,
+    'status', v_session.status,
+    'expires_at', v_session.expires_at,
+    'created_by', v_session.created_by,
+    'max_members', v_session.max_members,
+    'max_active_players', v_session.max_active_players
+  );
+end;
+$function$;
+
+revoke all on function private.create_game_room_session_internal(text, integer, integer, integer)
+  from public, anon, authenticated;
+
+create or replace function public.create_game_room_session(
+  p_title text,
+  p_expires_minutes integer default 120
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, null, null
+  );
+$function$;
+
+create or replace function public.create_game_room_session_with_capacity(
+  p_title text,
+  p_expires_minutes integer,
+  p_max_members integer,
+  p_max_active_players integer
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, p_max_members, p_max_active_players
+  );
+$function$;
+
+create or replace function public.get_available_room_capacity_options()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_policy public.platform_room_capacity_policy%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view room capacity options.';
+  end if;
+
+  if not exists (
+    select 1 from public.club_memberships
+    where user_id = v_uid and status = 'active'::public.membership_status
+  ) then
+    raise exception 'An active club membership is required to create Kimeza rooms.';
+  end if;
+
+  select * into v_policy
+  from public.platform_room_capacity_policy
+  where singleton = true;
+
+  if not found or v_policy.is_active is distinct from true then
+    return jsonb_build_object(
+      'available', false,
+      'message', 'Room creation is awaiting platform administrator configuration.',
+      'options', '[]'::jsonb
+    );
+  end if;
+
+  return jsonb_build_object(
+    'available', true,
+    'default', jsonb_build_object(
+      'max_members', v_policy.default_max_members,
+      'max_active_players', v_policy.default_max_active_players
+    ),
+    'options', v_policy.allowed_capacity_options
+  );
+end;
+$function$;
+
+create or replace function public.get_game_room_session(p_room_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view this room.';
+  end if;
+
+  if not exists (
+    select 1 from public.game_room_members
+    where room_session_id = p_room_session_id
+      and user_id = v_uid and status = 'active'
+  ) then
+    raise exception 'Join this room to view its details.';
+  end if;
+
+  select jsonb_build_object(
+    'id', s.id,
+    'title', s.title,
+    'created_by', s.created_by,
+    'room_code', s.room_code,
+    'status', s.status,
+    'expires_at', s.expires_at,
+    'created_at', s.created_at,
+    'closed_at', s.closed_at,
+    'max_members', s.max_members,
+    'max_active_players', s.max_active_players,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', m.user_id,
+        'display_name', p.display_name,
+        'avatar_url', p.avatar_url,
+        'member_role', m.member_role,
+        'status', m.status,
+        'joined_at', m.joined_at
+      ) order by m.joined_at nulls last)
+      from public.game_room_members m
+      join public.profiles p on p.id = m.user_id
+      where m.room_session_id = s.id and m.status = 'active'
+    ), '[]'::jsonb)
+  ) into v_result
+  from public.game_room_sessions s
+  where s.id = p_room_session_id;
+
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.create_game_room_session(text, integer) from public, anon;
+revoke all on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  from public, anon;
+revoke all on function public.get_available_room_capacity_options() from public, anon;
+revoke all on function public.get_game_room_session(uuid) from public, anon;
+
+grant execute on function public.create_game_room_session(text, integer) to authenticated;
+grant execute on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  to authenticated;
+grant execute on function public.get_available_room_capacity_options() to authenticated;
+grant execute on function public.get_game_room_session(uuid) to authenticated;
+
+         and (opt.option->>'max_members')::numeric = v_policy.default_max_members
+         and (opt.option->>'max_active_players')::numeric = v_policy.default_max_active_players
+     ) then
+    return jsonb_build_object(
+      'available', false,
+      'message', 'Room creation is awaiting a valid platform administrator capacity policy.',
+      'options', '[]'::jsonb
+    );
+  end if;
+
+  return jsonb_build_object(
+    'available', true,
+    'default', jsonb_build_object(
+      'max_members', v_policy.default_max_members,
+      'max_active_players', v_policy.default_max_active_players
+    ),
+    'options', v_policy.allowed_capacity_options
+  );
+end;
+$function$;
+
+create or replace function public.get_game_room_session(p_room_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view this room.';
+  end if;
+
+  if not exists (
+    select 1 from public.game_room_members
+    where room_session_id = p_room_session_id
+      and user_id = v_uid and status = 'active'
+  ) then
+    raise exception 'Join this room to view its details.';
+  end if;
+
+  select jsonb_build_object(
+    'id', s.id,
+    'title', s.title,
+    'created_by', s.created_by,
+    'room_code', s.room_code,
+    'status', s.status,
+    'expires_at', s.expires_at,
+    'created_at', s.created_at,
+    'closed_at', s.closed_at,
+    'max_members', s.max_members,
+    'max_active_players', s.max_active_players,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', m.user_id,
+        'display_name', p.display_name,
+        'avatar_url', p.avatar_url,
+        'member_role', m.member_role,
+        'status', m.status,
+        'joined_at', m.joined_at
+      ) order by m.joined_at nulls last)
+      from public.game_room_members m
+      join public.profiles p on p.id = m.user_id
+      where m.room_session_id = s.id and m.status = 'active'
+    ), '[]'::jsonb)
+  ) into v_result
+  from public.game_room_sessions s
+  where s.id = p_room_session_id;
+
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.create_game_room_session(text, integer) from public, anon;
+revoke all on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  from public, anon;
+revoke all on function public.get_available_room_capacity_options() from public, anon;
+revoke all on function public.get_game_room_session(uuid) from public, anon;
+
+grant execute on function public.create_game_room_session(text, integer) to authenticated;
+grant execute on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  to authenticated;
+grant execute on function public.get_available_room_capacity_options() to authenticated;
+grant execute on function public.get_game_room_session(uuid) to authenticated;
+
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*
+
+  if p_max_members is null and p_max_active_players is null then
+    v_max_members := v_policy.default_max_members;
+    v_max_active_players := v_policy.default_max_active_players;
+  elsif p_max_members is null or p_max_active_players is null then
+    raise exception 'Choose both total room capacity and active-player capacity.';
+  else
+    v_max_members := p_max_members;
+    v_max_active_players := p_max_active_players;
+  end if;
+
+  if v_max_members < 1 or v_max_active_players < 1
+     or v_max_active_players > v_max_members
+     or v_max_members > v_policy.max_members_ceiling
+     or v_max_active_players > v_policy.max_active_players_ceiling
+     or not exists (
+       select 1
+       from jsonb_array_elements(v_policy.allowed_capacity_options) as opt(option)
+       where jsonb_typeof(opt.option) = 'object'
+         and (opt.option->>'max_members') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_active_players') ~ '^[1-9][0-9]*$'
+         and (opt.option->>'max_members')::numeric = v_max_members
+         and (opt.option->>'max_active_players')::numeric = v_max_active_players
+     ) then
+    raise exception 'That room capacity pair is not approved by the platform administrator.';
+  end if;
+
+  loop
+    v_code := upper(substr(encode(extensions.gen_random_bytes(6), 'hex'), 1, 6));
+    exit when not exists (
+      select 1 from public.game_room_sessions where room_code = v_code
+    );
+  end loop;
+
+  insert into public.game_room_sessions(
+    title, created_by, room_code, status, expires_at,
+    max_members, max_active_players
+  )
+  values (
+    left(coalesce(nullif(trim(p_title), ''), 'Kimeza Game Room'), 60),
+    v_uid, v_code, 'open',
+    clock_timestamp() + make_interval(mins => p_expires_minutes),
+    v_max_members, v_max_active_players
+  )
+  returning * into v_session;
+
+  -- The creator occupies one active player seat immediately.
+  insert into public.game_room_members(
+    room_session_id, user_id, member_role, status, invited_by, joined_at
+  )
+  values (
+    v_session.id, v_uid, 'player', 'active', v_uid, clock_timestamp()
+  );
+
+  return jsonb_build_object(
+    'id', v_session.id,
+    'title', v_session.title,
+    'room_code', v_session.room_code,
+    'status', v_session.status,
+    'expires_at', v_session.expires_at,
+    'created_by', v_session.created_by,
+    'max_members', v_session.max_members,
+    'max_active_players', v_session.max_active_players
+  );
+end;
+$function$;
+
+revoke all on function private.create_game_room_session_internal(text, integer, integer, integer)
+  from public, anon, authenticated;
+
+create or replace function public.create_game_room_session(
+  p_title text,
+  p_expires_minutes integer default 120
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, null, null
+  );
+$function$;
+
+create or replace function public.create_game_room_session_with_capacity(
+  p_title text,
+  p_expires_minutes integer,
+  p_max_members integer,
+  p_max_active_players integer
+)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $function$
+  select private.create_game_room_session_internal(
+    p_title, p_expires_minutes, p_max_members, p_max_active_players
+  );
+$function$;
+
+create or replace function public.get_available_room_capacity_options()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_policy public.platform_room_capacity_policy%rowtype;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view room capacity options.';
+  end if;
+
+  if not exists (
+    select 1 from public.club_memberships
+    where user_id = v_uid and status = 'active'::public.membership_status
+  ) then
+    raise exception 'An active club membership is required to create Kimeza rooms.';
+  end if;
+
+  select * into v_policy
+  from public.platform_room_capacity_policy
+  where singleton = true;
+
+  if not found or v_policy.is_active is distinct from true then
+    return jsonb_build_object(
+      'available', false,
+      'message', 'Room creation is awaiting platform administrator configuration.',
+      'options', '[]'::jsonb
+    );
+  end if;
+
+  return jsonb_build_object(
+    'available', true,
+    'default', jsonb_build_object(
+      'max_members', v_policy.default_max_members,
+      'max_active_players', v_policy.default_max_active_players
+    ),
+    'options', v_policy.allowed_capacity_options
+  );
+end;
+$function$;
+
+create or replace function public.get_game_room_session(p_room_session_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_result jsonb;
+begin
+  if v_uid is null then
+    raise exception 'Sign in to view this room.';
+  end if;
+
+  if not exists (
+    select 1 from public.game_room_members
+    where room_session_id = p_room_session_id
+      and user_id = v_uid and status = 'active'
+  ) then
+    raise exception 'Join this room to view its details.';
+  end if;
+
+  select jsonb_build_object(
+    'id', s.id,
+    'title', s.title,
+    'created_by', s.created_by,
+    'room_code', s.room_code,
+    'status', s.status,
+    'expires_at', s.expires_at,
+    'created_at', s.created_at,
+    'closed_at', s.closed_at,
+    'max_members', s.max_members,
+    'max_active_players', s.max_active_players,
+    'members', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'user_id', m.user_id,
+        'display_name', p.display_name,
+        'avatar_url', p.avatar_url,
+        'member_role', m.member_role,
+        'status', m.status,
+        'joined_at', m.joined_at
+      ) order by m.joined_at nulls last)
+      from public.game_room_members m
+      join public.profiles p on p.id = m.user_id
+      where m.room_session_id = s.id and m.status = 'active'
+    ), '[]'::jsonb)
+  ) into v_result
+  from public.game_room_sessions s
+  where s.id = p_room_session_id;
+
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.create_game_room_session(text, integer) from public, anon;
+revoke all on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  from public, anon;
+revoke all on function public.get_available_room_capacity_options() from public, anon;
+revoke all on function public.get_game_room_session(uuid) from public, anon;
+
+grant execute on function public.create_game_room_session(text, integer) to authenticated;
+grant execute on function public.create_game_room_session_with_capacity(text, integer, integer, integer)
+  to authenticated;
+grant execute on function public.get_available_room_capacity_options() to authenticated;
+grant execute on function public.get_game_room_session(uuid) to authenticated;
+
+         and (opt.option->>'max_members')::numeric = v_policy.default_max_members
+         and (opt.option->>'max_active_players')::numeric = v_policy.default_max_active_players
+     ) then
+    raise exception 'Room creation is temporarily unavailable because the platform administrator has not configured a valid room capacity policy.';
   end if;
 
   if p_max_members is null and p_max_active_players is null then
