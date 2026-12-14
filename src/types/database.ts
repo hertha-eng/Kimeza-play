@@ -221,14 +221,17 @@ export type Database = {
         Row: {
           id: string; title: string; created_by: string; room_code: string | null;
           status: "open" | "closed"; expires_at: string | null; created_at: string; closed_at: string | null;
+          max_members: number; max_active_players: number;
         };
         Insert: {
           id?: string; title: string; created_by: string; room_code?: string | null;
           status?: "open" | "closed"; expires_at?: string | null; created_at?: string; closed_at?: string | null;
+          max_members?: number; max_active_players?: number;
         };
         Update: {
           id?: string; title?: string; created_by?: string; room_code?: string | null;
           status?: "open" | "closed"; expires_at?: string | null; created_at?: string; closed_at?: string | null;
+          max_members?: number; max_active_players?: number;
         };
         Relationships: [];
       }
@@ -675,6 +678,11 @@ export type Database = {
       cancel_game_activity: { Args: { p_activity_id: string }; Returns: Json }
       launch_game_activity: { Args: { p_activity_id: string }; Returns: Json }
       create_game_room_session: { Args: { p_title: string; p_expires_minutes?: number }; Returns: Json }
+      create_game_room_session_with_capacity: {
+        Args: { p_title: string; p_expires_minutes: number; p_max_members: number; p_max_active_players: number };
+        Returns: Json;
+      }
+      get_available_room_capacity_options: { Args: Record<PropertyKey, never>; Returns: Json }
       join_game_room_session: { Args: { p_room_code: string }; Returns: Json }
       invite_game_room_member: { Args: { p_room_session_id: string; p_user_id: string }; Returns: Json }
       accept_game_room_invitation: { Args: { p_room_session_id: string }; Returns: Json }
