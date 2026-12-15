@@ -57,6 +57,7 @@ test("requires one server-calculated integer score for every participant at comp
 
 test("returns a viewer-specific state projection, not the stored raw state", () => {
   assert.match(source, /engine\.getViewForPlayer\(latestState/);
+  assert.match(source, /gameCode: match\.game_code/);
   assert.match(source, /state: view/);
 });
 
