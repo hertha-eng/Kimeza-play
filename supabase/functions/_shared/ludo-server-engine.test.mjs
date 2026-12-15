@@ -174,11 +174,26 @@ test("maps placement points for every participant in 3-player and 4-player resul
 
 test("the third consecutive six forfeits the turn through the trusted adapter", async () => {
   let state = ludoServerEngine.createInitialState(context());
-  for (let count = 0; count < 3; count += 1) {
-    const resolution = await ludoServerEngine.resolveAction(state, { type: "roll" }, "player-1", random(5));
-    assert.equal(resolution.accepted, true);
-    state = ludoServerEngine.applyAction(state, resolution.action, "player-1");
+  for (const tokenIndex of [0, 1]) {
+    const roll = await ludoServerEngine.resolveAction(state, { type: "roll" }, "player-1", random(5));
+    assert.equal(roll.accepted, true);
+    state = ludoServerEngine.applyAction(state, roll.action, "player-1");
+
+    const move = await ludoServerEngine.resolveAction(
+      state, { type: "move", tokenIndex }, "player-1", random(0),
+    );
+    assert.equal(move.accepted, true);
+    state = ludoServerEngine.applyAction(state, move.action, "player-1");
+    assert.equal(state.current_player_index, 0);
+    assert.equal(state.consecutive_sixes, tokenIndex + 1);
   }
+
+  const thirdRoll = await ludoServerEngine.resolveAction(
+    state, { type: "roll" }, "player-1", random(5),
+  );
+  assert.equal(thirdRoll.accepted, true);
+  state = ludoServerEngine.applyAction(state, thirdRoll.action, "player-1");
+
   assert.equal(state.current_player_index, 1);
   assert.equal(state.dice_rolled, false);
   assert.equal(state.dice_value, null);
