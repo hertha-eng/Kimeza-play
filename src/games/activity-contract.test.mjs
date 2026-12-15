@@ -123,7 +123,7 @@ test("does not permit Ludo team play until team rules are configured", () => {
     },
   });
   const issues = validate(input, LUDO_CONFIGURATION);
-  assert.ok(issues.some((issue) => issue.path === "configuration"));
+  assert.ok(issues.some((issue) => issue.path === "playMode"));
   assert.ok(issues.some((issue) => issue.path === "teamPlan"));
 });
 
