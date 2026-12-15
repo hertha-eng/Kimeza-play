@@ -7,6 +7,19 @@ alter table public.matches
   add column if not exists engine_version text,
   add column if not exists game_result jsonb;
 
+-- Preserve one deterministic roster order for initial state, player colours,
+-- turn ownership and every later server reconstruction.
+alter table public.match_participants
+  add column if not exists player_order integer;
+
+alter table public.match_participants
+  add constraint match_participants_player_order_positive
+  check (player_order is null or player_order > 0);
+
+create unique index if not exists match_participants_match_player_order_unique
+  on public.match_participants(match_id, player_order)
+  where player_order is not null;
+
 -- Pin the engine version when a generic activity is created, not when
 -- configuration is later edited. Word Chain keeps its legacy version path.
 alter table public.game_activity_game_configs
