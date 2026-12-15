@@ -93,6 +93,6 @@ test("uses profile display names when constructing the trusted game context", ()
 
 
 test("includes the authoritative game code in both normal and idempotent responses", () => {
-  const occurrences = source.match(/gameCode: match\\.game_code/g) ?? [];
+  const occurrences = source.match(/gameCode: match\.game_code/g) ?? [];
   assert.equal(occurrences.length, 2);
 });
