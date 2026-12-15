@@ -210,6 +210,7 @@ Deno.serve(async (req: Request) => {
         commit: priorCommit,
         match: {
           id: match.id,
+          gameCode: match.game_code,
           status: latest.status,
           stateRevision: latest.state_revision,
           state: view,
@@ -347,6 +348,7 @@ Deno.serve(async (req: Request) => {
       commit,
       match: {
         id: match.id,
+        gameCode: match.game_code,
         status: latest.status,
         stateRevision: latest.state_revision,
         state: view,
