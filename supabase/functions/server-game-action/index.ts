@@ -166,6 +166,11 @@ Deno.serve(async (req: Request) => {
       return reply({ error: "Only a locked match participant may submit an action.", code: "NOT_A_PARTICIPANT" }, 403);
     }
 
+    const { data: profiles, error: profilesError } = await admin.from("profiles")
+      .select("id,display_name").in("id", roster.map((p) => p.user_id));
+    if (profilesError) throw profilesError;
+    const displayNames = new Map((profiles ?? []).map((profile) => [profile.id, profile.display_name]));
+
     const engine = getServerGameEngine(match.game_code, match.engine_version, match.rule_version);
     if (!engine) {
       return reply({
@@ -238,7 +243,10 @@ Deno.serve(async (req: Request) => {
     if (seedError) throw seedError;
     if (typeof seed !== "string") throw new Error("The server random seed could not be loaded.");
 
-    const players = roster.map((p) => ({ userId: p.user_id, displayName: p.user_id }));
+    const players = roster.map((p) => ({
+      userId: p.user_id,
+      displayName: displayNames.get(p.user_id) || "Kimeza member",
+    }));
     const settings = isRecord(activity.settings) ? activity.settings : {};
     const context = {
       gameCode: match.game_code,
