@@ -59,3 +59,10 @@ test("returns a viewer-specific state projection, not the stored raw state", () 
   assert.match(source, /engine\.getViewForPlayer\(latestState/);
   assert.match(source, /state: view/);
 });
+
+test("checks committed request idempotency before rejecting a stale client revision", () => {
+  const retryLookup = source.indexOf("get_server_game_action_response");
+  const revisionCheck = source.indexOf("revision !== body.expectedRevision");
+  assert.ok(retryLookup >= 0 && revisionCheck > retryLookup);
+  assert.match(source, /idempotentRetry: true/);
+});
