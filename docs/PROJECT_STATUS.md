@@ -188,3 +188,9 @@ Before any Supabase schema or RPC change:
 5. Check the participant screen on an actual target device/browser size before enabling Ludo broadly.
 
 **No merge, production migration, Edge Function deployment or production data mutation is authorized by this checkpoint.**
+
+**Ludo database readiness migration added (2026-12-15):**
+- Added `202612150003_enable_ludo_server_runtime.sql`. It enables Ludo only when the exact pinned `ludo@1.0.0` server engine exists, and configures shared matches, 2–4 players, head-to-head/multiplayer only, challenges, and the two implemented finish modes.
+- Migration fails closed if the prior engine-version pin is missing. It does not touch Word Chain configuration.
+- Added a dedicated migration regression test and included it in `npm test`.
+- Migration remains branch-only and has not been applied to Supabase. The live database remains unchanged.
