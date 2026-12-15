@@ -175,6 +175,45 @@ Deno.serve(async (req: Request) => {
       }, 409);
     }
 
+    // Resolve a committed retry before checking the caller's old revision or
+    // validating the intent against a later state.
+    const { data: priorCommit, error: priorCommitError } = await admin.rpc(
+      "get_server_game_action_response",
+      {
+        p_match_id: match.id,
+        p_request_id: body.requestId,
+        p_actor_user_id: actor.id,
+      },
+    );
+    if (priorCommitError) throw priorCommitError;
+    if (priorCommit) {
+      const { data: latest, error: latestError } = await admin
+        .from("matches")
+        .select("game_state,state_revision,status,game_result")
+        .eq("id", match.id)
+        .single();
+      if (latestError) throw latestError;
+      if (!isServerJsonValue(latest.game_state)) throw new Error("Committed state is not JSON-safe.");
+      const latestState = engine.restore(latest.game_state as ServerJsonValue);
+      const view = engine.getViewForPlayer(latestState, {
+        viewerUserId: actor.id,
+        viewerRole: "player",
+      });
+      if (!isServerJsonValue(view)) throw new Error("The engine returned an invalid player view.");
+      return reply({
+        committed: true,
+        idempotentRetry: true,
+        commit: priorCommit,
+        match: {
+          id: match.id,
+          status: latest.status,
+          stateRevision: latest.state_revision,
+          state: view,
+          result: latest.game_result,
+        },
+      });
+    }
+
     const revision = Number(match.state_revision);
     if (!Number.isSafeInteger(revision) || revision < 0 || revision !== body.expectedRevision) {
       return reply({ error: "The match has changed. Reload its current state before acting.", code: "STALE_STATE_REVISION" }, 409);
