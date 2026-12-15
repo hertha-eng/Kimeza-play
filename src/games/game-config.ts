@@ -278,7 +278,7 @@ export const WORD_CHAIN_CONFIGURATION: GameConfiguration<{
   },
   completion: {
     completion: "game_defined",
-    returnPlayersToWatchers: false,
+    returnPlayersToWatchers: true,
     retainResultDetails: true,
   },
   challenges: {
@@ -343,7 +343,7 @@ export const LUDO_CONFIGURATION: GameConfiguration<{
   },
   completion: {
     completion: "game_defined",
-    returnPlayersToWatchers: true,
+    returnPlayersToWatchers: false,
     retainResultDetails: true,
   },
   challenges: {
