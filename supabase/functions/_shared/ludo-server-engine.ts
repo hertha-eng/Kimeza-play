@@ -35,18 +35,41 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isLudoState(value: unknown): value is LudoState {
   if (!isRecord(value) || value.version !== LUDO_RULE_VERSION || !Array.isArray(value.players)) return false;
-  if (!Number.isInteger(value.current_player_index) || !Array.isArray(value.placements)) return false;
-  if (typeof value.dice_rolled !== "boolean" || typeof value.consecutive_sixes !== "number") return false;
-  if (value.dice_value !== null && (!Number.isInteger(value.dice_value) || value.dice_value < 1 || value.dice_value > 6)) return false;
+  if (value.players.length < 2 || value.players.length > 4) return false;
+  if (typeof value.current_player_index !== "number"
+    || !Number.isInteger(value.current_player_index)
+    || value.current_player_index < 0
+    || value.current_player_index >= value.players.length
+    || !Array.isArray(value.placements)
+    || !value.placements.every((id) => typeof id === "string")) return false;
+  if (typeof value.dice_rolled !== "boolean"
+    || typeof value.consecutive_sixes !== "number"
+    || !Number.isInteger(value.consecutive_sixes)
+    || value.consecutive_sixes < 0
+    || value.consecutive_sixes > 2) return false;
+  if (value.dice_value !== null && (
+    typeof value.dice_value !== "number"
+    || !Number.isInteger(value.dice_value)
+    || value.dice_value < 1
+    || value.dice_value > 6
+  )) return false;
   if (value.finish_mode !== "winner_ends" && value.finish_mode !== "continue_for_placements") return false;
-  if (typeof value.game_over !== "boolean") return false;
+  if (typeof value.game_over !== "boolean"
+    || (value.winner_user_id !== null && typeof value.winner_user_id !== "string")
+    || (value.last_action !== null && typeof value.last_action !== "string")) return false;
   return value.players.every((player) =>
     isRecord(player)
     && typeof player.user_id === "string"
     && typeof player.display_name === "string"
+    && ["red", "green", "yellow", "blue"].includes(String(player.color))
     && Array.isArray(player.tokens)
     && player.tokens.length === 4
-    && player.tokens.every((token) => Number.isInteger(token) && token >= -1 && token <= 57)
+    && player.tokens.every((token) =>
+      typeof token === "number"
+      && Number.isInteger(token)
+      && token >= -1
+      && token <= 57
+    )
   );
 }
 
