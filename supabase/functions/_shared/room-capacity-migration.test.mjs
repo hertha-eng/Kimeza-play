@@ -36,7 +36,7 @@ test("all seat-increasing membership changes serialize on the parent room row", 
   assert.match(trigger, /from public\.game_room_sessions[\s\S]*?for update/i);
   assert.match(trigger, /private\.require_valid_room_capacity_policy\(\)/i);
   assert.match(trigger, /from public\.game_room_members/i);
-  assert.match(enforcement, /before insert or update of status, member_role[\s\S]*?on public\.game_room_members/i);
+  assert.match(enforcement, /before insert or update of room_session_id, status, member_role[\s\S]*?on public\.game_room_members/i);
 });
 
 test("exits and watcher demotions remain possible when capacity policy is disabled", () => {
