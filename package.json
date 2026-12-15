@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test:ludo": "node --test src/games/ludo-engine.test.mjs",
     "test:activity": "node --test src/games/activity-contract.test.mjs",
-    "test": "npm run test:ludo && npm run test:activity && npm run test:architecture && npm run test:capacity && npm run test:room-scope && npm run test:buddy-group-parent-club-migration && npm run test:server-engine && npm run test:server-ludo && npm run test:server-bootstrap && npm run test:server-runtime-migration && npm run test:generic-launch-migration && npm run test:server-runtime-edge && npm run test:room-capacity-migration && npm run test:server-game-client && npm run test:server-game-request && npm run test:room-match-routing && npm run test:participant-screens && npm run test:game-config && npm run test:ludo-readiness-migration && npm run test:server-game-state",
+    "test": "npm run test:ludo && npm run test:activity && npm run test:architecture && npm run test:capacity && npm run test:room-scope && npm run test:buddy-group-parent-club-migration && npm run test:organisation-room-scope-foundation && npm run test:server-engine && npm run test:server-ludo && npm run test:server-bootstrap && npm run test:server-runtime-migration && npm run test:generic-launch-migration && npm run test:server-runtime-edge && npm run test:room-capacity-migration && npm run test:server-game-client && npm run test:server-game-request && npm run test:room-match-routing && npm run test:participant-screens && npm run test:game-config && npm run test:ludo-readiness-migration && npm run test:server-game-state",
     "test:architecture": "node --test src/games/engine-registry.test.mjs",
     "test:capacity": "node --test src/games/room-capacity.test.mjs",
     "test:room-scope": "node --test src/games/room-scope.test.mjs",
@@ -29,7 +29,8 @@
     "test:room-match-routing": "node --test src/games/room-match-routing.test.mjs",
     "test:participant-screens": "node --test src/games/participant-screen-registry.test.mjs app/games/participant-screens/ludo-screen.test.mjs",
     "test:game-config": "node --test src/games/game-config.test.mjs",
-    "test:ludo-readiness-migration": "node --test supabase/functions/_shared/ludo-readiness-migration.test.mjs"
+    "test:ludo-readiness-migration": "node --test supabase/functions/_shared/ludo-readiness-migration.test.mjs",
+    "test:organisation-room-scope-foundation": "node --test supabase/functions/_shared/organisation-room-scope-foundation-migration.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.90.0",
