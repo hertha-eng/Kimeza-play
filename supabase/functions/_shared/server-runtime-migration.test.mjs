@@ -124,3 +124,9 @@ test("commits terminal scores, match completion and activity completion in one a
   assert.match(commitFunction, /v_award_count <> v_participant_count/);
   assert.ok(commitFunction.includes("v_award_user = any(v_awarded_users)"));
 });
+
+test("persists a deterministic one-based player order for generic match rosters", () => {
+  assert.match(migration, /add column if not exists player_order integer/i);
+  assert.match(migration, /match_participants_match_player_order_unique/i);
+  assert.match(migration, /player_order is null or player_order > 0/i);
+});
