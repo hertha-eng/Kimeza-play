@@ -30,7 +30,7 @@ These conditions must be enforced in database constraints/triggers and admission
 
 The dashboard's Buddy Groups description has been corrected so it no longer promises cross-club groups; it now describes groups within a member's own Club.
 
-The additive migration `202612150004_buddy_groups_parent_club.sql` has been prepared but not applied. It adds the required Club foreign key, refuses unresolved null parent IDs, validates creators and invited/active group members against active parent-Club membership, automatically adds the creator as the first group member, ends group memberships when that Club membership ends or transfers, prevents changing a group's parent Club, and removes permanent creator-only visibility bypasses so group visibility follows active membership. A focused migration test is included in the test suite.
+The additive migration `202612150004_buddy_groups_parent_club.sql` has been prepared but not applied. Its version was moved to 150004 to avoid colliding with the existing Ludo engine-version migration at 150002. It adds the required Club foreign key, refuses unresolved null parent IDs, validates creators and invited/active group members against active parent-Club membership, automatically adds the creator as the first group member, ends group memberships when that Club membership ends or transfers, prevents changing a group's parent Club, and removes permanent creator-only visibility bypasses so group visibility follows active membership. A focused migration test is included in the test suite.
 
 **Existing-data inspection:** the live database currently has zero rows in both `buddy_groups` and `buddy_group_members`. The current `buddy_groups` table has no parent-club column; `buddy_group_members` permits the text statuses `invited`, `active`, `declined` and `left`. The current private active-member helper checks only the Buddy Group membership row and does not verify active membership in a parent Club. Current RLS exposes SELECT policies for the group tables but no direct INSERT/UPDATE policies, and there are no public Buddy Group RPCs in the inspected schema.
 
@@ -119,3 +119,34 @@ Legacy rooms without an organisation scope remain explicitly legacy/unscoped unt
 10. Enable games only after server runtime and client screens are fully verified.
 
 The global capacity migration currently in the branch must be revised before deployment; it is not compatible with organisation-specific capacity and visitor policy as written. No live database migration is applied by this document.
+
+
+## 10. Implementation and live-database rollout notes
+
+The next additive schema foundation is `202612150005_organisation_room_scope_and_visits_foundation.sql`. It introduces nullable host-scope fields so existing rooms remain explicitly legacy/unscoped, separate visitor access requests, visit records with host and home-organisation snapshots, optional visit attribution on canonical score-ledger rows, and a platform-controlled capacity policy per host scope. It deliberately does not guess ownership for any existing room.
+
+The scope capacity defaults and selectable pairs are:
+- Buddy Group: 20/16 or 30/24.
+- Club: 100/80, 150/120 or 200/160.
+- Zone: 300/240, 400/320 or 500/400.
+- District: 1,000/800, 1,500/1,200 or 2,000/1,600.
+
+The first number is total room members (players and watchers); the second is active player seats. These are separate from each game's player-count rules.
+
+**Live database status:** the inspected production migration history currently ends at `20261128095535`. The Buddy Group parent-Club migration, platform capacity migrations and the new organisation-room foundation are all pending. The live room tables do not yet contain the branch's capacity columns or the new scope/visit fields. No migration has been applied during this inspection.
+
+The live schema also has Club administrator records and a platform-admin helper, but no Zone- or District-administrator tables were found. Until hierarchy-level administrator records are designed, room creator authority will be explicit and scoped to the room; platform administration remains the override. The room RPC migration must not invent Zone/District administrators or grant every member of a hierarchy unrestricted room-management powers.
+
+New public-schema tables must remain inaccessible by direct client table access unless a specific RLS policy and grant are deliberately introduced. Visitor requests and visit records are intended to be accessed through authorised RPCs. This follows Supabase's October 2026 Data API exposure change: new public tables are not automatically exposed by default.
+
+### Remaining implementation sequence
+
+1. Finish the scope-aware capacity administration and validation RPCs.
+2. Add host eligibility checks for Buddy Group, Club, Zone and District creation.
+3. Replace legacy room-code admission for newly scoped rooms with member admission, visitor requests, or invitation-only admission; retain legacy behavior only for explicitly unscoped rooms until they close.
+4. Restrict invitation, approval, rejection and room closure to the room creator/authorised host or platform administrator.
+5. Start and end visitor records transactionally with room membership, snapshot home/host organisations, and attach visit IDs to canonical score awards.
+6. Update room UI and generated database types to use the new RPC contract.
+7. Add integration checks for concurrent admissions, transfers, visitor history, and legacy Word Chain compatibility.
+
+The schema foundation and its static migration tests are in the branch, but neither it nor the Buddy Group migration is deployed. The older global capacity migration must be reconciled with per-scope capacity before any of these migrations are applied to the live database.
