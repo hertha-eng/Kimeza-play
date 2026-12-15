@@ -156,7 +156,8 @@ Deno.serve(async (req: Request) => {
     const { data: participants, error: participantsError } = await admin
       .from("match_participants")
       .select("user_id,representation_locked_at")
-      .eq("match_id", match.id);
+      .eq("match_id", match.id)
+      .order("player_order", { ascending: true });
     if (participantsError) throw participantsError;
     const roster = participants ?? [];
     if (!roster.length || roster.some((p) => !p.representation_locked_at)) {
