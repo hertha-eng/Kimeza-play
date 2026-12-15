@@ -25,7 +25,7 @@ test("room capacity policy is private by default and only admins can manage it",
 test("capacity policy requires approved paired options and explicit safety ceilings", () => {
   assert.match(policy, /p_max_members_ceiling is null or p_max_active_players_ceiling is null/i);
   assert.match(policy, /approved capacity options must not contain duplicates/i);
-  assert.match(policy, /default pair\\) must also be an approved host option/i);
+  assert.match(policy, /default pair\) must also be an approved host option/i);
 });
 
 test("all seat-increasing membership changes serialize on the parent room row", () => {
