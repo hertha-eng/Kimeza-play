@@ -55,6 +55,7 @@ export type Database = {
       }
       buddy_groups: {
         Row: {
+          club_id: string
           created_at: string
           created_by: string
           id: string
@@ -62,6 +63,7 @@ export type Database = {
           name: string
         }
         Insert: {
+          club_id: string
           created_at?: string
           created_by: string
           id?: string
@@ -69,6 +71,7 @@ export type Database = {
           name: string
         }
         Update: {
+          club_id?: string
           created_at?: string
           created_by?: string
           id?: string
@@ -76,6 +79,13 @@ export type Database = {
           name?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "buddy_groups_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "buddy_groups_created_by_fkey"
             columns: ["created_by"]
