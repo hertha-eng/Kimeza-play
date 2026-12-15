@@ -16,7 +16,7 @@ const adapter = (overrides = {}) => ({
   engineVersion: "1.0.0",
   rulesVersion: "rules-1",
   createInitialState: () => ({ turn: 0 }),
-  resolveAction: (_state, intent) => ({ accepted: true, action: intent }),
+  resolveAction: async (_state, intent) => ({ accepted: true, action: intent }),
   applyAction: (state) => ({ ...state, turn: state.turn + 1 }),
   getStatus: () => "in_progress",
   getResult: () => null,
