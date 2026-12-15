@@ -150,3 +150,41 @@ Before any Supabase schema or RPC change:
 **Generic match launch neutralisation (2026-12-15):** Corrected the generic activity launch migration so it no longer seeds Word Chain-specific fields (words, turn_number, current_turn_user_id, or started) into other games' state. Newly launched generic matches now persist an empty JSON object; the exact pinned server engine creates the initial state on the trusted server boundary at revision zero. The legacy matches.max_players column remains safely populated from the configured finite game maximum or, for games with no fixed maximum, the exact locked participant count. The generic insert no longer supplies legacy timer columns, allowing their existing database defaults to satisfy old schema constraints; timer rules remain in versioned activity settings and are interpreted by the server engine, not inferred from those legacy fields. Added migration contract tests and included them in the full test suite. Branch-only source change; no Supabase migration has been applied.
 
 **Server match routing and request identity hardening (2026-12-15):** Corrected the server-match screen to generate RFC 4122 version 4 UUID request IDs, matching the strict UUID contract enforced by the server action endpoint; added a 100-ID uniqueness/format regression test. Generic match-state/action responses now include the authoritative game code, the client validates it, and the server match screen refuses to interpret an unknown game's projected state as Ludo. Generic activity launches route to the shared server-authoritative match screen, while Word Chain continues to use its existing legacy screen. Added regression coverage for generic-versus-legacy routing and game-code metadata. All changes are feature-branch source only; local typecheck/tests and device/end-to-end verification are still pending.
+
+
+## 2026-12-15 — Universal runtime and Ludo completion push
+
+**Latest verified checkpoint before this slice:** the user pulled commit `cee8021`; `npm run typecheck` passed and `npm test` passed all 114 tests. The changes below are newer branch commits and still require one consolidated local verification run.
+
+**Universal server runtime foundation now present:**
+- Version-pinned server engine registry and adapter contract.
+- Server-owned initial state, action validation, deterministic server randomness, state transitions, result calculation and atomic persistence.
+- Participant-only state projections, request UUIDs, optimistic revision checks and idempotent retry handling.
+- Generic launch uses neutral initial state and preserves the legacy Word Chain runtime.
+- Room capacity, game player limits, and locked match roster are separate concepts.
+
+**Ludo participant experience separated from shared transport:**
+- Added a participant-screen registry keyed by stable game code.
+- Extracted the Ludo board, player display, turn controls and token-position view into `app/games/participant-screens/ludo.tsx`.
+- `app/games/server-match.tsx` now owns shared authentication, state loading, polling, action submission and error handling, and resolves the game-specific screen through the registry.
+- Unknown game codes remain unavailable rather than falling through to Ludo.
+- Ludo remains 2–4 players, untimed, head-to-head/multiplayer only. Team play is not advertised.
+- Ludo board geometry test verifies 52 unique track squares.
+
+**Important runtime corrections:**
+- Generic launch now assigns a persistent one-based `player_order` to every match participant, based on invitation order. Both server-game-state and server-game-action load participants in this order. This stabilizes first player, Ludo colours and turn ownership across requests.
+- Fixed a terminal Ludo state validation bug: completed Winner Ends matches retain the winner as the last actor, and completed Continue for Placements matches retain the final actor. The server adapter now accepts these valid terminal states for restore/history reads.
+- Added tests for terminal-state restoration, participant ordering, Ludo readiness configuration, screen registration and board geometry.
+
+**Current branch configuration:** Ludo is marked ready in the client game configuration and catalogue, and the Ludo participant screen is registered. This is not yet sufficient for live launch: the database seed configuration still marks Ludo incomplete, does not enable challenges, and includes unsupported team play. An additive readiness migration is still required to set the database configuration to ready, enable shared-match challenges, remove `team_based`, and record the supported finish-mode settings.
+
+**Live Supabase state (read-only recheck, 2026-12-15):** project `Kimeza-play` is active and healthy. Applied migration history still ends at `20261128095535`; none of the generic activity/server-runtime migrations in this branch have been deployed. No live schema, data, Edge Function or deployment changes were made. Do not expose Ludo to real members or attempt end-to-end launch until the generic migrations and Ludo readiness migration are reviewed and explicitly approved for deployment.
+
+**Remaining Ludo completion gates:**
+1. Add the database readiness migration and the generic-match completion behaviour that returns active participants to watchers, consistent with the game configuration.
+2. Run the full local typecheck and test suite.
+3. Review/apply the branch migrations only after explicit approval; deploy both server Edge Functions only after the database migration state is correct.
+4. Perform a real 2-player and 3/4-player room-to-match test, including dice rolls, captures, three consecutive sixes, exact home entry, terminal result, scoring and personal history.
+5. Check the participant screen on an actual target device/browser size before enabling Ludo broadly.
+
+**No merge, production migration, Edge Function deployment or production data mutation is authorized by this checkpoint.**
