@@ -145,14 +145,15 @@ begin
   -- the runtime participant row. Casual play remains destination_scope='none'.
   insert into public.match_participants(
     match_id,user_id,buddy_group_id,representation,
-    represented_entity_id,representation_locked_at,is_ready
+    represented_entity_id,representation_locked_at,is_ready,player_order
   )
   select v_match.id,p.user_id,
          case when p.representation='buddy_group' then p.represented_entity_id else null end,
          p.representation::public.representation_scope,
          p.represented_entity_id,
          p.representation_locked_at,
-         true
+         true,
+         row_number() over (order by p.invited_at,p.id)::integer
     from public.game_activity_participants p
    where p.activity_id=p_activity_id
    order by p.invited_at,p.id;
