@@ -20,3 +20,12 @@ test("Ludo uses server-controlled untimed turns and a registered shared-match sc
   const { getParticipantScreen } = await import("./participant-screen-registry.ts");
   assert.equal(getParticipantScreen("ludo")?.screenId, "ludo");
 });
+
+test("Ludo is available in the catalogue without changing Word Chain behaviour", async () => {
+  const { GAME_CATALOG } = await import("./catalog.ts");
+  const ludo = GAME_CATALOG.find((game) => game.id === "ludo");
+  const wordChain = GAME_CATALOG.find((game) => game.id === "word-chain");
+  assert.equal(ludo?.availability, "available");
+  assert.equal(ludo?.route, "/games/server-match");
+  assert.equal(wordChain?.availability, "available");
+});
