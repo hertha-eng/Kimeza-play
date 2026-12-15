@@ -96,3 +96,7 @@ test("includes the authoritative game code in both normal and idempotent respons
   const responsePayloads = source.match(/match: \{\s*id: match\.id,\s*gameCode: match\.game_code/g) ?? [];
   assert.equal(responsePayloads.length, 2);
 });
+
+test("loads the locked roster in its persisted player order", () => {
+  assert.match(source, /order\("player_order", \{ ascending: true \}\)/);
+});
