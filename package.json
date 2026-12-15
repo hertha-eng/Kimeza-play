@@ -25,7 +25,7 @@
     "test:generic-launch-migration": "node --test supabase/functions/_shared/generic-launch-migration.test.mjs",
     "test:server-game-request": "node --test src/games/server-game-request.test.mjs",
     "test:room-match-routing": "node --test src/games/room-match-routing.test.mjs",
-    "test:participant-screens": "node --test src/games/participant-screen-registry.test.mjs",
+    "test:participant-screens": "node --test src/games/participant-screen-registry.test.mjs app/games/participant-screens/ludo-screen.test.mjs",
     "test:game-config": "node --test src/games/game-config.test.mjs"
   },
   "dependencies": {
