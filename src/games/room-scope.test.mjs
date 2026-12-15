@@ -53,3 +53,22 @@ test("visit points are attributable only to the visitor's personal destination",
   assert.equal(isPersonalVisitAward({ ...award, destination: "club" }), false);
   assert.equal(isPersonalVisitAward({ ...award, points: -1 }), false);
 });
+
+import {
+  isEligibleBuddyGroupMember, validateBuddyGroupHost,
+} from "./room-scope.ts";
+
+test("Buddy Groups require one parent Club and cannot be independent", () => {
+  assert.deepEqual(validateBuddyGroupHost({ buddyGroupId: "bg1", parentClubId: "club1" }), []);
+  assert.ok(validateBuddyGroupHost({ buddyGroupId: "bg1", parentClubId: null })
+    .some(issue => issue.includes("parent club")));
+  assert.ok(validateBuddyGroupHost({ buddyGroupId: null, parentClubId: "club1" })
+    .some(issue => issue.includes("Buddy Group ID")));
+});
+
+test("Buddy Group members must belong to the exact active parent Club", () => {
+  assert.equal(isEligibleBuddyGroupMember({ parentClubId: "club1", activeClubIds: ["club1"] }), true);
+  assert.equal(isEligibleBuddyGroupMember({ parentClubId: "club1", activeClubIds: ["club2"] }), false);
+  assert.equal(isEligibleBuddyGroupMember({ parentClubId: null, activeClubIds: ["club1"] }), false);
+  assert.equal(isEligibleBuddyGroupMember({ parentClubId: "club1", activeClubIds: [] }), false);
+});
