@@ -82,3 +82,10 @@ test("returns committed retries even after the match and activity have completed
   assert.ok(activityActiveGuard > retryLookup);
   assert.ok(source.indexOf("idempotentRetry: true") > retryLookup);
 });
+
+
+test("uses profile display names when constructing the trusted game context", () => {
+  assert.match(source, /from\("profiles"\)/);
+  assert.match(source, /select\("id,display_name"\)/);
+  assert.match(source, /displayName: displayNames\.get\(p\.user_id\) \|\| "Kimeza member"/);
+});
