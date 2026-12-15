@@ -72,3 +72,13 @@ test("derives a distinct deterministic random stream for each request id", () =>
   assert.match(source, /kimeza-game-action:/);
   assert.match(source, /createSeededRandomSource\(seed, body\.requestId\)/);
 });
+
+test("returns committed retries even after the match and activity have completed", () => {
+  const retryLookup = source.indexOf("get_server_game_action_response");
+  const matchActiveGuard = source.indexOf('if (!["open", "in_progress"].includes(match.status))');
+  const activityActiveGuard = source.indexOf('if (!activity || activity.status !== "in_progress")');
+  assert.ok(retryLookup >= 0);
+  assert.ok(matchActiveGuard > retryLookup);
+  assert.ok(activityActiveGuard > retryLookup);
+  assert.ok(source.indexOf("idempotentRetry: true") > retryLookup);
+});
