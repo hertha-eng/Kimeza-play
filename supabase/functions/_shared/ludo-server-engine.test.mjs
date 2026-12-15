@@ -4,14 +4,13 @@ import {
   LUDO_SERVER_ENGINE_VERSION,
   ludoServerEngine,
 } from "./ludo-server-engine.ts";
-import type { ServerEngineContext, ServerRandomSource } from "./server-engine-contract.ts";
 
 const players = [
   { userId: "player-1", displayName: "Player One" },
   { userId: "player-2", displayName: "Player Two" },
 ];
 
-function context(settings: Record<string, unknown> = {}): ServerEngineContext {
+function context(settings = {}) {
   return {
     gameCode: "ludo",
     engineVersion: LUDO_SERVER_ENGINE_VERSION,
@@ -23,7 +22,7 @@ function context(settings: Record<string, unknown> = {}): ServerEngineContext {
   };
 }
 
-function random(value: number): ServerRandomSource {
+function random(value) {
   return { nextInt: async (max) => value % max };
 }
 
@@ -60,7 +59,7 @@ test("resolves dice rolls on the server and never accepts a client dice value", 
 
   const forged = await ludoServerEngine.resolveAction(
     state,
-    { type: "roll", value: 6 } as never,
+    { type: "roll", value: 6 },
     "player-1",
     random(0),
   );
