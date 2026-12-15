@@ -39,6 +39,10 @@ function roomGame(gameCode: string) {
   return ROOM_GAME_OPTIONS.find((game) => game.gameCode === gameCode) ?? null;
 }
 
+function matchRouteForGame(gameCode: string, legacyRoute?: string): string | null {
+  return gameCode === "word_chain" ? legacyRoute ?? null : "/games/server-match";
+}
+
 export default function GameRoomsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ room?: string }>();
@@ -94,7 +98,8 @@ export default function GameRoomsScreen() {
           redirectedMatch.current !== challenge.launched_match_id) {
         redirectedMatch.current = challenge.launched_match_id;
         const game = roomGame(challenge.game_code);
-        if (game) router.replace({ pathname: game.route as never, params: { room: challenge.launched_match_id } });
+        const route = matchRouteForGame(challenge.game_code, game?.route);
+        if (route) router.replace({ pathname: route as never, params: { room: challenge.launched_match_id } });
       }
       knownStatuses.current[challenge.id] = challenge.status;
     }
@@ -347,7 +352,7 @@ export default function GameRoomsScreen() {
       if (!result?.launched || !result.match_id) throw new Error("The server did not return a launched match.");
       const game = roomGame(result.game_code);
       if (!game) throw new Error("This game's play screen is not configured yet.");
-      const matchRoute = result.game_code === "word_chain" ? game.route : "/games/server-match";
+      const matchRoute = matchRouteForGame(result.game_code, game.route);
       if (!matchRoute) throw new Error("This game's match screen is not configured yet.");
       setNotice("Match launched. Opening the game…");
       router.replace({ pathname: matchRoute as never, params: { room: result.match_id } });
@@ -398,8 +403,9 @@ export default function GameRoomsScreen() {
       const launch = result.launch as LaunchResult | undefined;
       if (accept && launch?.launched && launch.match_id) {
         const game = roomGame(result.game_code);
-        if (game) {
-          router.replace({ pathname: game.route as never, params: { room: launch.match_id } });
+        const route = matchRouteForGame(result.game_code, game?.route);
+        if (route) {
+          router.replace({ pathname: route as never, params: { room: launch.match_id } });
           return;
         }
         setNotice("The match was created, but its game route is not configured yet.");
