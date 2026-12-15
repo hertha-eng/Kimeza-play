@@ -31,7 +31,7 @@ export type ServerEngineContext<TSettings extends Record<string, unknown> = Reco
 
 export type ServerRandomSource = {
   /** Returns an integer in [0, maxExclusive). */
-  nextInt(maxExclusive: number): number;
+  nextInt(maxExclusive: number): Promise<number>;
 };
 
 export type ServerActionResolution<TAction> =
@@ -76,7 +76,7 @@ export type ServerGameEngineAdapter<
     intent: TIntent,
     actorUserId: string,
     random: ServerRandomSource,
-  ): ServerActionResolution<TAction>;
+  ): Promise<ServerActionResolution<TAction>>;
   /** Must be deterministic and side-effect free for a canonical action. */
   applyAction(state: Readonly<TState>, action: TAction, actorUserId: string): TState;
   getStatus(state: Readonly<TState>): ServerEngineStatus;
