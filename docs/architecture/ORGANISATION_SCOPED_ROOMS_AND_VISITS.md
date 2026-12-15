@@ -97,6 +97,8 @@ Buddy Group parent-Club membership must be checked at creation, member admission
 
 All score writes use the locked match representation and visit attribution. A non-official visitor award uses the individual destination only. Host analytics aggregate canonical score-ledger rows, never a second balance.
 
+The live legacy room RPCs have also been inspected. The current room-code join path accepts any authenticated user with any active Club membership and does not check the room's host; it can therefore bypass host approval/invitation. Invitation creation currently permits any active room member to invite, without host-level visitor authority checks. Invitation acceptance checks for any active Club membership rather than membership in the host organisation. These behaviours must be replaced for scoped rooms: room-code discovery may create a visitor access request but must not itself admit the visitor; only an authorised host approver or accepted host-issued invitation may complete admission. Invite permissions must be derived from host authority, not merely active room membership.
+
 Legacy rooms without an organisation scope remain explicitly legacy/unscoped until closed. Do not silently assign them to the creator's current club. Regression-test Word Chain before changing shared membership triggers or RPCs.
 
 ## 10. Implementation sequence
