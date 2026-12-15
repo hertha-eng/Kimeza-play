@@ -3,7 +3,10 @@ import { Link, useLocalSearchParams } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { supabase } from "../../src/lib/supabase";
 import {
+  globalSquare,
   legalLudoMoves,
+  SAFE_SQUARES,
+  type LudoColor,
   type LudoState,
 } from "../../src/games/ludo-engine";
 import {
@@ -25,6 +28,99 @@ function readLudoState(value: unknown): LudoState {
     throw new Error("The server returned an incomplete Ludo state.");
   }
   return value as LudoState;
+}
+
+
+const TRACK_COORDS: Array<[number, number]> = [
+  [6,1],[6,2],[6,3],[6,4],[6,5],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],
+  [1,8],[2,8],[3,8],[4,8],[5,8],[6,9],[6,10],[6,11],[6,12],[6,13],[6,14],[7,14],
+  [8,14],[8,13],[8,12],[8,11],[8,10],[8,9],[9,8],[10,8],[11,8],[12,8],[13,8],[14,8],
+  [14,7],[14,6],[13,6],[12,6],[11,6],[10,6],[9,6],[8,5],[8,4],[8,3],[8,2],[8,1],
+  [8,0],[7,0],[6,0],
+];
+
+const PLAYER_HEX: Record<LudoColor, string> = {
+  red: "#D94B45",
+  green: "#27966A",
+  yellow: "#E5B43C",
+  blue: "#397BC5",
+};
+
+const HOME_LANES: Array<Array<[number, number]>> = [
+  [[7,1],[7,2],[7,3],[7,4],[7,5],[7,6]],
+  [[1,7],[2,7],[3,7],[4,7],[5,7],[6,7]],
+  [[7,13],[7,12],[7,11],[7,10],[7,9],[7,8]],
+  [[13,7],[12,7],[11,7],[10,7],[9,7],[8,7]],
+];
+
+const BASE_SLOTS: Array<Array<[number, number]>> = [
+  [[2,2],[2,4],[4,2],[4,4]],
+  [[2,10],[2,12],[4,10],[4,12]],
+  [[10,10],[10,12],[12,10],[12,12]],
+  [[10,2],[10,4],[12,2],[12,4]],
+];
+
+const BASE_AREAS: Array<{ minRow: number; maxRow: number; minCol: number; maxCol: number; color: string }> = [
+  { minRow: 0, maxRow: 5, minCol: 0, maxCol: 5, color: "#FBE8E6" },
+  { minRow: 0, maxRow: 5, minCol: 9, maxCol: 14, color: "#E4F3EA" },
+  { minRow: 9, maxRow: 14, minCol: 9, maxCol: 14, color: "#FBF2D9" },
+  { minRow: 9, maxRow: 14, minCol: 0, maxCol: 5, color: "#E7EFFA" },
+];
+
+function LudoBoard({ state }: { state: LudoState }) {
+  const tokensAt = new Map<string, Array<{ color: LudoColor; number: number }>>();
+  const addToken = (row: number, col: number, color: LudoColor, number: number) => {
+    const key = row + ":" + col;
+    const current = tokensAt.get(key) ?? [];
+    current.push({ color, number });
+    tokensAt.set(key, current);
+  };
+
+  state.players.forEach((player, playerIndex) => {
+    player.tokens.forEach((position, tokenIndex) => {
+      if (position === -1) {
+        const [row, col] = BASE_SLOTS[playerIndex][tokenIndex];
+        addToken(row, col, player.color, tokenIndex + 1);
+      } else if (position === 57) {
+        addToken(7, 7, player.color, tokenIndex + 1);
+      } else if (position >= 52) {
+        const [row, col] = HOME_LANES[playerIndex][position - 52];
+        addToken(row, col, player.color, tokenIndex + 1);
+      } else {
+        const square = globalSquare(playerIndex, position);
+        if (square !== null) {
+          const [row, col] = TRACK_COORDS[square];
+          addToken(row, col, player.color, tokenIndex + 1);
+        }
+      }
+    });
+  });
+
+  const rows = Array.from({ length: 15 }, (_, row) => row);
+  const cols = Array.from({ length: 15 }, (_, col) => col);
+
+  return <View style={s.board} accessibilityLabel="Ludo board showing all player token positions">
+    {rows.map(row => <View key={row} style={s.boardRow}>
+      {cols.map(col => {
+        const key = row + ":" + col;
+        const tokens = tokensAt.get(key) ?? [];
+        const trackIndex = TRACK_COORDS.findIndex(([r, c]) => r === row && c === col);
+        const laneOwner = HOME_LANES.findIndex(lane => lane.some(([r, c]) => r === row && c === col));
+        const base = BASE_AREAS.find(area => row >= area.minRow && row <= area.maxRow && col >= area.minCol && col <= area.maxCol);
+        const isCenter = row >= 6 && row <= 8 && col >= 6 && col <= 8;
+        const isSafe = trackIndex >= 0 && SAFE_SQUARES.has(trackIndex);
+        const backgroundColor = isCenter ? "#DCE9E1"
+          : laneOwner >= 0 ? PLAYER_HEX[state.players[laneOwner]?.color ?? (["red","green","yellow","blue"] as LudoColor[])[laneOwner]]
+          : trackIndex >= 0 ? (isSafe ? "#F5E7B8" : "#FFFFFF")
+          : base?.color ?? "#F1F4F1";
+        return <View key={key} style={[s.boardCell, { backgroundColor }]}>
+          {tokens.map((token, index) => <View key={token.color + token.number} style={[s.boardToken, { backgroundColor: PLAYER_HEX[token.color], marginLeft: index ? -3 : 0 }]}>
+            <Text style={s.boardTokenText}>{token.number}</Text>
+          </View>)}
+        </View>;
+      })}
+    </View>)}
+  </View>;
 }
 
 function makeRequestId(matchId: string, userId: string, revision: number, action: string) {
@@ -146,6 +242,18 @@ export default function ServerMatchScreen() {
         </View>
 
         <View style={s.card}>
+          <Text style={s.sectionTitle}>Game board</Text>
+          <Text style={s.muted}>The board reflects the latest state committed by the server. Token numbers match the move controls below.</Text>
+          <LudoBoard state={state} />
+          <View style={s.legend}>
+            {state.players.map(player => <View key={player.user_id} style={s.legendItem}>
+              <View style={[s.legendDot, { backgroundColor: PLAYER_HEX[player.color] }]} />
+              <Text style={s.legendText}>{player.display_name}</Text>
+            </View>)}
+          </View>
+        </View>
+
+        <View style={s.card}>
           <Text style={s.sectionTitle}>Your move</Text>
           {!isMyTurn && <Text style={s.muted}>The controls will become available when it is your turn.</Text>}
           {isMyTurn && !state.dice_rolled && <Pressable disabled={busy} onPress={() => void act({ type: "roll" })} style={[s.button, busy && s.disabled]}>
@@ -207,4 +315,13 @@ const s = StyleSheet.create({
   notice: { color: "#176B45", backgroundColor: "#ECFDF3", padding: 12, borderRadius: 10, marginBottom: 12 },
   result: { color: "#176B45", fontWeight: "900", marginTop: 12 },
   tokenRow: { borderTopWidth: 1, borderTopColor: "#EFF2EF", paddingVertical: 10 },
+  board: { width: "100%", aspectRatio: 1, borderWidth: 2, borderColor: "#D4DED6", borderRadius: 8, overflow: "hidden", backgroundColor: "#FFFFFF" },
+  boardRow: { flex: 1, flexDirection: "row" },
+  boardCell: { flex: 1, aspectRatio: 1, borderWidth: 0.35, borderColor: "#D7DED8", alignItems: "center", justifyContent: "center", flexDirection: "row", flexWrap: "wrap" },
+  boardToken: { width: "42%", height: "42%", minWidth: 7, minHeight: 7, borderRadius: 99, alignItems: "center", justifyContent: "center", borderWidth: 0.7, borderColor: "#FFFFFF" },
+  boardTokenText: { color: "#FFFFFF", fontSize: 6, fontWeight: "900" },
+  legend: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12 },
+  legendItem: { flexDirection: "row", alignItems: "center", gap: 5 },
+  legendDot: { width: 9, height: 9, borderRadius: 99 },
+  legendText: { color: "#52645A", fontSize: 10, fontWeight: "700" },
 });
