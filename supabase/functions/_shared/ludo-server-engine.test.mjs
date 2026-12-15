@@ -131,3 +131,73 @@ test("serializes, restores and returns only a participant view", () => {
     /Only a Ludo participant/,
   );
 });
+
+
+test("creates valid 3-player and 4-player states without imposing a four-player room-wide limit", () => {
+  const three = ludoServerEngine.createInitialState({
+    ...context(),
+    players: [...players, { userId: "player-3", displayName: "Player Three" }],
+  });
+  const four = ludoServerEngine.createInitialState({
+    ...context(),
+    players: [...players,
+      { userId: "player-3", displayName: "Player Three" },
+      { userId: "player-4", displayName: "Player Four" }],
+  });
+  assert.equal(three.players.length, 3);
+  assert.equal(four.players.length, 4);
+  assert.deepEqual(four.players.map((player) => player.color), ["red", "green", "yellow", "blue"]);
+});
+
+test("maps placement points for every participant in 3-player and 4-player results", () => {
+  const three = ludoServerEngine.createInitialState({
+    ...context(),
+    players: [...players, { userId: "player-3", displayName: "Player Three" }],
+  });
+  const four = ludoServerEngine.createInitialState({
+    ...context(),
+    players: [...players,
+      { userId: "player-3", displayName: "Player Three" },
+      { userId: "player-4", displayName: "Player Four" }],
+  });
+  const threeResult = ludoServerEngine.getResult({
+    ...three, game_over: true, winner_user_id: "player-2",
+    placements: ["player-2", "player-3", "player-1"],
+  });
+  const fourResult = ludoServerEngine.getResult({
+    ...four, game_over: true, winner_user_id: "player-3",
+    placements: ["player-3", "player-1", "player-2", "player-4"],
+  });
+  assert.deepEqual(threeResult.playerScores, { "player-1": 0, "player-2": 3, "player-3": 2 });
+  assert.deepEqual(fourResult.playerScores, { "player-1": 2, "player-2": 1, "player-3": 4, "player-4": 0 });
+});
+
+test("the third consecutive six forfeits the turn through the trusted adapter", async () => {
+  let state = ludoServerEngine.createInitialState(context());
+  for (let count = 0; count < 3; count += 1) {
+    const resolution = await ludoServerEngine.resolveAction(state, { type: "roll" }, "player-1", random(5));
+    assert.equal(resolution.accepted, true);
+    state = ludoServerEngine.applyAction(state, resolution.action, "player-1");
+  }
+  assert.equal(state.current_player_index, 1);
+  assert.equal(state.dice_rolled, false);
+  assert.equal(state.dice_value, null);
+  assert.equal(state.consecutive_sixes, 0);
+});
+
+test("restore rejects corrupt rosters, placements and inconsistent dice state", () => {
+  const initial = ludoServerEngine.serialize(ludoServerEngine.createInitialState(context()));
+  assert.throws(() => ludoServerEngine.restore({
+    ...initial,
+    players: [initial.players[0], { ...initial.players[1], user_id: "player-1" }],
+  }), /stored Ludo state is invalid/);
+  assert.throws(() => ludoServerEngine.restore({
+    ...initial,
+    placements: ["not-a-participant"],
+  }), /stored Ludo state is invalid/);
+  assert.throws(() => ludoServerEngine.restore({
+    ...initial,
+    dice_rolled: true,
+    dice_value: null,
+  }), /stored Ludo state is invalid/);
+});
