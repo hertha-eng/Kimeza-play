@@ -166,7 +166,7 @@ export default function ServerMatchScreen() {
   }, [matchId, refresh]);
 
   const state = useMemo(() => {
-    if (!match) return null;
+    if (!match || match.gameCode !== "ludo") return null;
     try { return readLudoState(match.state); }
     catch { return null; }
   }, [match]);
@@ -211,7 +211,8 @@ export default function ServerMatchScreen() {
       {!!error && <Text style={s.error}>{error}</Text>}
       {!!notice && <Text style={s.notice}>{notice}</Text>}
       {!loading && !match && <Pressable onPress={() => void refresh()} style={s.button}><Text style={s.buttonText}>Retry loading</Text></Pressable>}
-      {match && !state && <Text style={s.error}>The match state is not a valid Ludo game. No actions are available.</Text>}
+      {match && match.gameCode !== "ludo" && <Text style={s.error}>This game has no participant screen registered yet. The match remains protected by the server and no actions are available from this screen.</Text>}
+      {match && match.gameCode === "ludo" && !state && <Text style={s.error}>The match state is not a valid Ludo game. No actions are available.</Text>}
 
       {state && <>
         <View style={s.statusCard}>
