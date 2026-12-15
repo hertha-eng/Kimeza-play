@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test:ludo": "node --test src/games/ludo-engine.test.mjs",
     "test:activity": "node --test src/games/activity-contract.test.mjs",
-    "test": "npm run test:ludo && npm run test:activity && npm run test:architecture && npm run test:capacity && npm run test:server-engine && npm run test:server-ludo && npm run test:server-bootstrap && npm run test:server-runtime-migration && npm run test:server-runtime-edge && npm run test:room-capacity-migration && npm run test:server-game-client && npm run test:server-game-state && npm run test:server-game-state",
+    "test": "npm run test:ludo && npm run test:activity && npm run test:architecture && npm run test:capacity && npm run test:server-engine && npm run test:server-ludo && npm run test:server-bootstrap && npm run test:server-runtime-migration && npm run test:server-runtime-edge && npm run test:room-capacity-migration && npm run test:server-game-client && npm run test:server-game-state",
     "test:architecture": "node --test src/games/engine-registry.test.mjs",
     "test:capacity": "node --test src/games/room-capacity.test.mjs",
     "test:server-engine": "node --test supabase/functions/_shared/server-engine-contract.test.mjs",
