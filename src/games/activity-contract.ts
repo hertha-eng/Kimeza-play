@@ -58,6 +58,60 @@ export type IndependentSoloSession<TGameState = Record<string, unknown>, TResult
 export type ActivityRoomLimits = { /** Operational room limit; not a game rule or player-count maximum. */ maxActiveMembers: number };
 export type ActivityValidationIssue = { path: string; message: string };
 
+
+/**
+ * Effective participant limits for one activity.
+ *
+ * A game's maximum is a rules constraint; room capacity is an independent
+ * operational constraint. A null game maximum means the room capacity is the
+ * only upper bound. This helper is shared by UI preflight and tests; the
+ * server must continue enforcing the same limits transactionally.
+ */
+export type ActivityParticipantLimits = {
+  minPlayers: number;
+  maxPlayers: number;
+  gameMaxPlayers: number | null;
+  roomCapacity: number;
+  canFitMinimum: boolean;
+};
+
+/**
+ * Selects a shared-room play mode from the game's declared capabilities and
+ * actual roster size. Team play is intentionally excluded until the room UI
+ * can collect and validate an explicit team plan.
+ */
+export function resolveSharedRoomPlayMode(
+  supportedModes: GamePlayMode[],
+  playerCount: number,
+): GamePlayMode | null {
+  if (!Number.isInteger(playerCount) || playerCount < 1) return null;
+  if (playerCount === 1 && supportedModes.includes("solo")) return "solo";
+  if (playerCount === 2 && supportedModes.includes("head_to_head")) return "head_to_head";
+  if (playerCount >= 2 && supportedModes.includes("multiplayer")) return "multiplayer";
+  if (playerCount === 2 && supportedModes.includes("multiplayer")) return "multiplayer";
+  return null;
+}
+
+
+export function getActivityParticipantLimits(
+  config: GameConfiguration,
+  roomCapacity: number,
+): ActivityParticipantLimits {
+  const safeCapacity = Number.isInteger(roomCapacity) && roomCapacity > 0 ? roomCapacity : 0;
+  const gameMaxPlayers = config.players.maxPlayers;
+  const maxPlayers = gameMaxPlayers === null
+    ? safeCapacity
+    : Math.min(gameMaxPlayers, safeCapacity);
+
+  return {
+    minPlayers: config.players.minPlayers,
+    maxPlayers,
+    gameMaxPlayers,
+    roomCapacity: safeCapacity,
+    canFitMinimum: safeCapacity >= config.players.minPlayers,
+  };
+}
+
 const uniqueNonEmpty = (values: string[]) =>
   values.every((value) => typeof value === "string" && value.trim().length > 0) && new Set(values).size === values.length;
 

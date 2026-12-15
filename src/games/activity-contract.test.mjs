@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   validateCreateGameActivity,
+  getActivityParticipantLimits,
+  resolveSharedRoomPlayMode,
 } from "./activity-contract.ts";
 import {
   WORD_CHAIN_CONFIGURATION,
@@ -121,11 +123,87 @@ test("does not permit Ludo team play until team rules are configured", () => {
     },
   });
   const issues = validate(input, LUDO_CONFIGURATION);
-  assert.ok(issues.some((issue) => issue.path === "configuration"));
+  assert.ok(issues.some((issue) => issue.path === "playMode"));
   assert.ok(issues.some((issue) => issue.path === "teamPlan"));
 });
 
 test("rejects independent-solo sessions for a game configured only for shared matches", () => {
   const input = makeInput({ sessionModel: "independent_solo" });
   assert.ok(validate(input).some((issue) => issue.path === "sessionModel"));
+});
+
+
+test("an unbounded game uses room capacity as its only maximum", async () => {
+  const unbounded = {
+    ...WORD_CHAIN_CONFIGURATION,
+    players: { ...WORD_CHAIN_CONFIGURATION.players, maxPlayers: null },
+  };
+  assert.deepEqual(getActivityParticipantLimits(unbounded, 12), {
+    minPlayers: 2,
+    maxPlayers: 12,
+    gameMaxPlayers: null,
+    roomCapacity: 12,
+    canFitMinimum: true,
+  });
+});
+
+test("finite game limits are clamped by operational room capacity", async () => {
+  const { getActivityParticipantLimits } = await import("./activity-contract.ts");
+  const fourPlayerGame = {
+    ...WORD_CHAIN_CONFIGURATION,
+    players: { ...WORD_CHAIN_CONFIGURATION.players, minPlayers: 2, maxPlayers: 4 },
+  };
+  assert.equal(getActivityParticipantLimits(fourPlayerGame, 12).maxPlayers, 4);
+  assert.equal(getActivityParticipantLimits(fourPlayerGame, 3).maxPlayers, 3);
+  assert.equal(getActivityParticipantLimits(fourPlayerGame, 3).canFitMinimum, true);
+  assert.equal(getActivityParticipantLimits(fourPlayerGame, 1).canFitMinimum, false);
+});
+
+test("invalid operational capacity safely permits no additional players", async () => {
+  const { getActivityParticipantLimits } = await import("./activity-contract.ts");
+  for (const capacity of [0, -1, 1.5, Number.NaN]) {
+    const limits = getActivityParticipantLimits(WORD_CHAIN_CONFIGURATION, capacity);
+    assert.equal(limits.roomCapacity, 0);
+    assert.equal(limits.maxPlayers, 0);
+    assert.equal(limits.canFitMinimum, false);
+  }
+});
+
+
+test("activity validation accepts more than four players when a game has no fixed maximum", () => {
+  const unbounded = {
+    ...WORD_CHAIN_CONFIGURATION,
+    players: { ...WORD_CHAIN_CONFIGURATION.players, maxPlayers: null, supportedModes: ["multiplayer"] },
+  };
+  const participants = Array.from({ length: 8 }, (_, index) => ({
+    userId: `player-${index + 1}`,
+    representation: { scope: "none", entityId: null, confirmed: true },
+  }));
+  const issues = validate(
+    makeInput({ playMode: "multiplayer", participants }),
+    unbounded,
+    participants.map((participant) => participant.userId),
+    { maxActiveMembers: 12 },
+  );
+  assert.deepEqual(issues, []);
+});
+
+
+test("selects head-to-head mode for a two-player game when supported", () => {
+  assert.equal(resolveSharedRoomPlayMode(["head_to_head", "multiplayer"], 2), "head_to_head");
+});
+
+test("selects multiplayer mode for three or more players", () => {
+  assert.equal(resolveSharedRoomPlayMode(["head_to_head", "multiplayer"], 3), "multiplayer");
+  assert.equal(resolveSharedRoomPlayMode(["multiplayer"], 8), "multiplayer");
+});
+
+test("uses multiplayer when it is the only supported two-player shared mode", () => {
+  assert.equal(resolveSharedRoomPlayMode(["multiplayer"], 2), "multiplayer");
+});
+
+test("does not silently assign team play or unsupported player counts", () => {
+  assert.equal(resolveSharedRoomPlayMode(["team_based"], 4), null);
+  assert.equal(resolveSharedRoomPlayMode(["head_to_head"], 3), null);
+  assert.equal(resolveSharedRoomPlayMode(["solo"], 0), null);
 });

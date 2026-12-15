@@ -1,3 +1,6 @@
+-- Generic match columns that predate the universal runtime are compatibility
+-- metadata only. Timer behaviour belongs to the versioned activity settings,
+-- and each trusted engine creates its own initial state after launch.
 -- Launch a generic activity into the existing match runtime only after
 -- every participant has accepted, confirmed representation and marked ready.
 -- This is additive: legacy Word Chain challenge launch remains untouched.
@@ -25,7 +28,6 @@ declare
   v_code text;
   v_count integer;
   v_ready_count integer;
-  v_first_player uuid;
 begin
   if v_user is null then raise exception 'Authentication required.'; end if;
   if p_activity_id is null then raise exception 'Activity is required.'; end if;
@@ -115,12 +117,6 @@ begin
     raise exception 'Every participant must remain an active room player.';
   end if;
 
-  select p.user_id into v_first_player
-    from public.game_activity_participants p
-   where p.activity_id=p_activity_id
-   order by p.invited_at,p.id
-   limit 1;
-
   loop
     v_code:=upper(substr(encode(extensions.gen_random_bytes(6),'hex'),1,6));
     exit when not exists(select 1 from public.matches where room_code=v_code);
@@ -128,27 +124,15 @@ begin
 
   insert into public.matches(
     title,game_code,status,is_official,created_by,room_code,
-    max_players,min_players,turn_duration_seconds,match_duration_seconds,
+    max_players,min_players,
     room_expires_at,room_session_id,game_activity_id,rule_version,game_state
   )
   values(
     left(v_room.title||' • '||replace(initcap(v_activity.game_code),'_',' '),60),
     v_activity.game_code,'open',false,v_activity.created_by,v_code,
-    v_config.max_players,v_config.min_players,
-    coalesce((v_activity.settings->>'turn_duration_seconds')::integer,30),
-    nullif(v_activity.settings->>'match_duration_seconds','')::integer,
+    coalesce(v_config.max_players,v_count),v_config.min_players,
     v_room.expires_at,v_room.id,p_activity_id,v_activity.rules_version,
-    jsonb_build_object(
-      'started',false,
-      'universal_room_session_id',v_room.id,
-      'game_activity_id',p_activity_id,
-      'configuration_version',v_activity.configuration_version,
-      'rules_version',v_activity.rules_version,
-      'settings',v_activity.settings,
-      'current_turn_user_id',v_first_player,
-      'words','[]'::jsonb,
-      'turn_number',1
-    )
+    '{}'::jsonb
   )
   returning * into v_match;
 
@@ -161,14 +145,15 @@ begin
   -- the runtime participant row. Casual play remains destination_scope='none'.
   insert into public.match_participants(
     match_id,user_id,buddy_group_id,representation,
-    represented_entity_id,representation_locked_at,is_ready
+    represented_entity_id,representation_locked_at,is_ready,player_order
   )
   select v_match.id,p.user_id,
          case when p.representation='buddy_group' then p.represented_entity_id else null end,
          p.representation::public.representation_scope,
          p.represented_entity_id,
          p.representation_locked_at,
-         true
+         true,
+         row_number() over (order by p.invited_at,p.id)::integer
     from public.game_activity_participants p
    where p.activity_id=p_activity_id
    order by p.invited_at,p.id;

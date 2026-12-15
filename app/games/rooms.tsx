@@ -3,14 +3,27 @@ import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { supabase } from "../../src/lib/supabase";
 import type { GameChallenge, GameChallengeResponse, GameRoomSession } from "../../src/games/room-types";
+import { resolveSharedRoomPlayMode } from "../../src/games/activity-contract";
 import { GAME_CATALOG } from "../../src/games/catalog";
 import { INITIAL_GAME_CONFIGURATIONS, isGameConfigurationLaunchable } from "../../src/games/game-config";
 
 type LaunchResult = { launched?: boolean; reason?: string; match_id?: string; room_code?: string };
+type RoomCapacityOption = { max_members: number; max_active_players: number };
+type RoomCapacityOptionsResponse = {
+  available: boolean;
+  message?: string;
+  default?: RoomCapacityOption;
+  options: RoomCapacityOption[];
+};
 type RoomActivity = {
   id: string; game_code: string; status: string; created_by: string; match_id?: string | null;
   participants: Array<{ id: string; user_id: string; display_name: string | null; status: string;
     representation: string; represented_entity_id: string | null; representation_confirmed: boolean; ready: boolean }>;
+};
+type RepresentationOption = {
+  scope: "none" | "buddy_group" | "club" | "zone" | "district";
+  entityId: string | null;
+  label: string;
 };
 
 const ROOM_GAME_OPTIONS = GAME_CATALOG.flatMap((game) => {
@@ -19,11 +32,15 @@ const ROOM_GAME_OPTIONS = GAME_CATALOG.flatMap((game) => {
     (item.gameCode === "word_chain" && game.id === "word-chain")
   );
   if (!config || !game.route || !isGameConfigurationLaunchable(config)) return [];
-  return [{ gameCode: config.gameCode, name: game.name, route: game.route }];
+  return [{ gameCode: config.gameCode, name: game.name, route: game.route, minPlayers: config.players.minPlayers, maxPlayers: config.players.maxPlayers, supportedModes: config.players.supportedModes }];
 });
 
 function roomGame(gameCode: string) {
   return ROOM_GAME_OPTIONS.find((game) => game.gameCode === gameCode) ?? null;
+}
+
+function matchRouteForGame(gameCode: string, legacyRoute?: string): string | null {
+  return gameCode === "word_chain" ? legacyRoute ?? null : "/games/server-match";
 }
 
 export default function GameRoomsScreen() {
@@ -35,9 +52,18 @@ export default function GameRoomsScreen() {
   const [currentUserId, setCurrentUserId] = useState("");
   const [title, setTitle] = useState("Kimeza Game Room");
   const [joinCode, setJoinCode] = useState("");
+  const [capacityOptions, setCapacityOptions] = useState<RoomCapacityOption[]>([]);
+  const [selectedCapacity, setSelectedCapacity] = useState<RoomCapacityOption | null>(null);
+  const [capacityLoading, setCapacityLoading] = useState(false);
+  const [capacityPolicyMessage, setCapacityPolicyMessage] = useState("");
   const [selectedGameCode, setSelectedGameCode] = useState(
     ROOM_GAME_OPTIONS[0]?.gameCode ?? ""
   );
+  const [selectedOpponentIds, setSelectedOpponentIds] = useState<string[]>([]);
+  const [representationOptions, setRepresentationOptions] = useState<RepresentationOption[]>([
+    { scope: "none", entityId: null, label: "Casual / unrepresented" },
+  ]);
+  const [representationLoading, setRepresentationLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -72,7 +98,8 @@ export default function GameRoomsScreen() {
           redirectedMatch.current !== challenge.launched_match_id) {
         redirectedMatch.current = challenge.launched_match_id;
         const game = roomGame(challenge.game_code);
-        if (game) router.replace({ pathname: game.route as never, params: { room: challenge.launched_match_id } });
+        const route = matchRouteForGame(challenge.game_code, game?.route);
+        if (route) router.replace({ pathname: route as never, params: { room: challenge.launched_match_id } });
       }
       knownStatuses.current[challenge.id] = challenge.status;
     }
@@ -88,6 +115,119 @@ export default function GameRoomsScreen() {
   }, []);
 
   useEffect(() => {
+    const client = supabase;
+    if (!client || !currentUserId) return;
+    let alive = true;
+    setCapacityLoading(true);
+    void client.rpc("get_available_room_capacity_options").then(({ data, error: rpcError }) => {
+      if (!alive) return;
+      if (rpcError) {
+        setCapacityOptions([]);
+        setSelectedCapacity(null);
+        setCapacityPolicyMessage(rpcError.message);
+        return;
+      }
+      const response = data as unknown as RoomCapacityOptionsResponse;
+      const validOptions = Array.isArray(response?.options)
+        ? response.options.filter(option =>
+            Number.isInteger(option?.max_members) &&
+            Number.isInteger(option?.max_active_players) &&
+            option.max_members > 0 &&
+            option.max_active_players > 0 &&
+            option.max_active_players <= option.max_members
+          )
+        : [];
+      setCapacityOptions(validOptions);
+      const preferred = response?.default && validOptions.find(option =>
+        option.max_members === response.default?.max_members &&
+        option.max_active_players === response.default?.max_active_players
+      );
+      setSelectedCapacity(preferred ?? validOptions[0] ?? null);
+      setCapacityPolicyMessage(response?.available
+        ? ""
+        : response?.message || "Room creation is awaiting platform administrator configuration.");
+    }).then(() => {
+      if (alive) setCapacityLoading(false);
+    }, (cause: unknown) => {
+      if (alive) {
+        setCapacityOptions([]);
+        setSelectedCapacity(null);
+        setCapacityPolicyMessage(cause instanceof Error
+          ? cause.message
+          : "Could not load the platform room-capacity policy.");
+        setCapacityLoading(false);
+      }
+    });
+    return () => { alive = false; };
+  }, [currentUserId]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !currentUserId) return;
+    let alive = true;
+    const loadOptions = async () => {
+      setRepresentationLoading(true);
+      try {
+        const [membershipResult, buddyMembershipResult] = await Promise.all([
+          client.from("club_memberships").select("club_id").eq("user_id", currentUserId).eq("status", "active"),
+          client.from("buddy_group_members").select("buddy_group_id").eq("user_id", currentUserId).eq("status", "active"),
+        ]);
+        if (membershipResult.error) throw membershipResult.error;
+        if (buddyMembershipResult.error) throw buddyMembershipResult.error;
+
+        const clubIds = [...new Set((membershipResult.data ?? []).map(row => row.club_id))];
+        const buddyGroupIds = [...new Set((buddyMembershipResult.data ?? []).map(row => row.buddy_group_id))];
+        const options: RepresentationOption[] = [
+          { scope: "none", entityId: null, label: "Casual / unrepresented" },
+        ];
+
+        if (buddyGroupIds.length) {
+          const { data, error: groupError } = await client.from("buddy_groups")
+            .select("id,name").in("id", buddyGroupIds).order("name");
+          if (groupError) throw groupError;
+          for (const group of (data ?? []) as Array<{ id: string; name: string }>) {
+            options.push({ scope: "buddy_group", entityId: group.id, label: `Buddy Group · ${group.name}` });
+          }
+        }
+
+        if (clubIds.length) {
+          const { data, error: clubError } = await client.from("clubs")
+            .select("id,name,zone_id").in("id", clubIds).eq("status", "approved").order("name");
+          if (clubError) throw clubError;
+          const clubs = (data ?? []) as Array<{ id: string; name: string; zone_id: string }>;
+          for (const club of clubs) options.push({ scope: "club", entityId: club.id, label: `Club · ${club.name}` });
+
+          const zoneIds = [...new Set(clubs.map(club => club.zone_id))];
+          if (zoneIds.length) {
+            const { data: zoneData, error: zoneError } = await client.from("zones")
+              .select("id,name,district_id").in("id", zoneIds).eq("status", "approved").order("name");
+            if (zoneError) throw zoneError;
+            const zones = (zoneData ?? []) as Array<{ id: string; name: string; district_id: string }>;
+            for (const zone of zones) options.push({ scope: "zone", entityId: zone.id, label: `Zone · ${zone.name}` });
+
+            const districtIds = [...new Set(zones.map(zone => zone.district_id))];
+            if (districtIds.length) {
+              const { data: districtData, error: districtError } = await client.from("districts")
+                .select("id,name").in("id", districtIds).eq("status", "approved").order("name");
+              if (districtError) throw districtError;
+              for (const district of (districtData ?? []) as Array<{ id: string; name: string }>) {
+                options.push({ scope: "district", entityId: district.id, label: `District · ${district.name}` });
+              }
+            }
+          }
+        }
+        if (alive) setRepresentationOptions(options);
+      } catch (e: any) {
+        if (alive) setError(e?.message || "Could not load your eligible representation options.");
+      } finally {
+        if (alive) setRepresentationLoading(false);
+      }
+    };
+    void loadOptions();
+    return () => { alive = false; };
+  }, [currentUserId]);
+
+  useEffect(() => {
     if (!params.room) return;
     void loadRoom(params.room);
     const poll = setInterval(() => void loadRoom(params.room!), 2500);
@@ -95,11 +235,14 @@ export default function GameRoomsScreen() {
   }, [params.room, loadRoom]);
 
   async function createRoom() {
-    if (!supabase || busy) return;
+    if (!supabase || busy || !selectedCapacity || capacityLoading || capacityPolicyMessage) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const { data, error: e } = await supabase.rpc("create_game_room_session", {
-        p_title: title, p_expires_minutes: 120,
+      const { data, error: e } = await supabase.rpc("create_game_room_session_with_capacity", {
+        p_title: title,
+        p_expires_minutes: 120,
+        p_max_members: selectedCapacity.max_members,
+        p_max_active_players: selectedCapacity.max_active_players,
       });
       if (e) throw e;
       const result = data as unknown as { id: string; room_code: string };
@@ -127,25 +270,33 @@ export default function GameRoomsScreen() {
     } finally { setBusy(false); }
   }
 
-  async function createActivityInvitation(userId: string) {
-    if (!supabase || !session || busy || !roomGame(selectedGameCode)) return;
+  async function createActivityInvitation() {
+    const game = roomGame(selectedGameCode);
+    if (!supabase || !session || busy || !game) return;
+    const participantIds = [currentUserId, ...selectedOpponentIds];
+    if (participantIds.length < game.minPlayers ||
+        (game.maxPlayers !== null && participantIds.length > game.maxPlayers)) {
+      setError(`Select between ${Math.max(0, game.minPlayers - 1)} and ${game.maxPlayers === null ? "the available" : Math.max(0, game.maxPlayers - 1)} other player(s) for this game.`);
+      return;
+    }
+    const playMode = resolveSharedRoomPlayMode(game.supportedModes, participantIds.length);
+    if (!playMode) {
+      setError("This player count does not match a supported shared play mode. Team-based games require their team setup before invitations can be created.");
+      return;
+    }
     setBusy(true); setError(""); setNotice("");
     try {
-      const { data, error: e } = await supabase.rpc("create_game_activity", {
+      const { error: e } = await supabase.rpc("create_game_activity", {
         p_room_session_id: session.id,
         p_game_code: selectedGameCode,
         p_session_model: "shared_match",
-        p_play_mode: "head_to_head",
-        p_participant_ids: [currentUserId, userId],
+        p_play_mode: playMode,
+        p_participant_ids: participantIds,
         p_settings: selectedGameCode === "word_chain" ? { match_duration_seconds: 300 } : {},
       });
       if (e) throw e;
-      const result = data as unknown as { activity_id: string };
-      const { error: representationError } = await supabase.rpc("confirm_game_activity_representation", {
-        p_activity_id: result.activity_id, p_scope: "none", p_entity_id: null,
-      });
-      if (representationError) throw representationError;
-      setNotice("Activity invitation created. Both players must accept or confirm their choices and readiness before a launch can be added.");
+      setSelectedOpponentIds([]);
+      setNotice("Activity invitation created. Every invited player must accept, confirm representation and mark ready before the match can launch.");
       await loadRoom(session.id);
     } catch (e: any) { setError(e?.message || "Could not create the activity invitation. The generic activity migration must be deployed first."); }
     finally { setBusy(false); }
@@ -157,29 +308,25 @@ export default function GameRoomsScreen() {
     try {
       const { error: e } = await supabase.rpc("respond_game_activity_invitation", { p_activity_id: activityId, p_accept: accept });
       if (e) throw e;
-      if (accept) {
-        const { error: representationError } = await supabase.rpc("confirm_game_activity_representation", {
-          p_activity_id: activityId, p_scope: "none", p_entity_id: null,
-        });
-        if (representationError) throw representationError;
-      }
-      setNotice(accept ? "Invitation accepted. You have confirmed casual, unrepresented play." : "Invitation declined.");
+      setNotice(accept ? "Invitation accepted. Please choose and confirm your representation before marking ready." : "Invitation declined.");
       await loadRoom(session.id);
     } catch (e: any) { setError(e?.message || "Could not respond to the activity invitation."); }
     finally { setBusy(false); }
   }
 
-  async function confirmActivityCasual(activityId: string) {
+  async function confirmActivityRepresentation(activityId: string, option: RepresentationOption) {
     if (!supabase || !session || busy) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const { error: e } = await supabase.rpc("confirm_game_activity_representation", {
-        p_activity_id: activityId, p_scope: "none", p_entity_id: null,
+        p_activity_id: activityId,
+        p_scope: option.scope,
+        p_entity_id: option.entityId,
       });
       if (e) throw e;
-      setNotice("You confirmed casual play without organisational representation.");
+      setNotice(`Representation confirmed: ${option.label}. This choice will be locked when the match launches.`);
       await loadRoom(session.id);
-    } catch (e: any) { setError(e?.message || "Could not confirm representation."); }
+    } catch (e: any) { setError(e?.message || "Could not confirm representation. The server checks your active membership."); }
     finally { setBusy(false); }
   }
 
@@ -205,8 +352,10 @@ export default function GameRoomsScreen() {
       if (!result?.launched || !result.match_id) throw new Error("The server did not return a launched match.");
       const game = roomGame(result.game_code);
       if (!game) throw new Error("This game's play screen is not configured yet.");
+      const matchRoute = matchRouteForGame(result.game_code, game.route);
+      if (!matchRoute) throw new Error("This game's match screen is not configured yet.");
       setNotice("Match launched. Opening the game…");
-      router.replace({ pathname: game.route as never, params: { room: result.match_id } });
+      router.replace({ pathname: matchRoute as never, params: { room: result.match_id } });
     } catch (e: any) {
       setError(e?.message || "Could not launch the activity.");
       await loadRoom(session.id);
@@ -254,8 +403,9 @@ export default function GameRoomsScreen() {
       const launch = result.launch as LaunchResult | undefined;
       if (accept && launch?.launched && launch.match_id) {
         const game = roomGame(result.game_code);
-        if (game) {
-          router.replace({ pathname: game.route as never, params: { room: launch.match_id } });
+        const route = matchRouteForGame(result.game_code, game?.route);
+        if (route) {
+          router.replace({ pathname: route as never, params: { room: launch.match_id } });
           return;
         }
         setNotice("The match was created, but its game route is not configured yet.");
@@ -319,7 +469,25 @@ export default function GameRoomsScreen() {
           <Text style={s.heading}>Create a room</Text>
           <Text style={s.muted}>Start a room and invite other active club members using its six-character code. The room remains open for up to two hours.</Text>
           <TextInput value={title} onChangeText={setTitle} style={s.input} placeholder="Room name" maxLength={60} />
-          <Pressable disabled={busy} onPress={() => void createRoom()} style={[s.primary,busy&&s.disabled]}>
+          <Text style={s.fieldLabel}>ROOM CAPACITY · PLATFORM-APPROVED OPTIONS</Text>
+          {capacityLoading ? <Text style={s.muted}>Loading approved room capacities…</Text> :
+            capacityOptions.length > 0 ? <View style={s.gameOptions}>
+              {capacityOptions.map(option => {
+                const selected = selectedCapacity?.max_members === option.max_members &&
+                  selectedCapacity?.max_active_players === option.max_active_players;
+                return <Pressable key={`${option.max_members}:${option.max_active_players}`}
+                  disabled={busy} onPress={() => setSelectedCapacity(option)}
+                  style={[s.gameOption, selected && s.gameOptionSelected]}>
+                  <Text style={[s.gameOptionText, selected && s.gameOptionTextSelected]}>
+                    {option.max_members} total · {option.max_active_players} players
+                  </Text>
+                  <Text style={s.gameOptionMeta}>{selected ? "SELECTED" : "CHOOSE CAPACITY"}</Text>
+                </Pressable>;
+              })}
+            </View> : <Text style={s.error}>{capacityPolicyMessage || "No approved room capacities are available."}</Text>}
+          <Pressable disabled={busy || capacityLoading || !selectedCapacity || !!capacityPolicyMessage}
+            onPress={() => void createRoom()}
+            style={[s.primary,(busy || capacityLoading || !selectedCapacity || !!capacityPolicyMessage)&&s.disabled]}>
             <Text style={s.primaryText}>{busy ? "Please wait…" : "Create game room"}</Text>
           </Pressable>
         </View>
@@ -338,6 +506,7 @@ export default function GameRoomsScreen() {
           <Text selectable style={s.roomCode}>{session.room_code || "—"}</Text>
           <Text style={s.heroTitle}>{session.title}</Text>
           <Text style={s.heroMeta}>{session.status.toUpperCase()} · {members.length} members present</Text>
+          <Text style={s.heroMeta}>Capacity: {session.max_members} total members · {session.max_active_players} active players</Text>
         </View>
 
         <View style={s.card}>
@@ -350,7 +519,7 @@ export default function GameRoomsScreen() {
             <View style={s.gameOptions}>
               {ROOM_GAME_OPTIONS.map(game => (
                 <Pressable key={game.gameCode} disabled={busy || session.status !== "open"}
-                  onPress={() => setSelectedGameCode(game.gameCode)}
+                  onPress={() => { setSelectedGameCode(game.gameCode); setSelectedOpponentIds([]); }}
                   style={[s.gameOption, selectedGameCode === game.gameCode && s.gameOptionSelected]}>
                   <Text style={[s.gameOptionText, selectedGameCode === game.gameCode && s.gameOptionTextSelected]}>{game.name}</Text>
                   <Text style={s.gameOptionMeta}>{selectedGameCode === game.gameCode ? "SELECTED" : "AVAILABLE"}</Text>
@@ -358,15 +527,41 @@ export default function GameRoomsScreen() {
               ))}
             </View>
           )}
-          {members.map(member => <View key={member.user_id} style={s.memberRow}>
-            <View style={s.memberInfo}>
-              <Text style={s.memberName}>{member.display_name || "Kimeza member"}{member.user_id===currentUserId?" (You)":""}</Text>
-              <Text style={s.muted}>{member.member_role==="player"?"Player":"Watcher"}</Text>
-            </View>
-            {member.user_id!==currentUserId && <Pressable disabled={busy||session.status!=="open"} onPress={()=>void createActivityInvitation(member.user_id)} style={[s.smallButton,(busy||session.status!=="open")&&s.disabled]}>
-              <Text style={s.smallButtonText}>Invite to {roomGame(selectedGameCode)?.name ?? "game"}</Text>
-            </Pressable>}
-          </View>)}
+          {members.map(member => {
+            const selected = selectedOpponentIds.includes(member.user_id);
+            const game = roomGame(selectedGameCode);
+            const activePlayer = member.status === "active" && member.member_role === "player";
+            const activePlayerCount = members.filter(item => item.status === "active" && item.member_role === "player").length;
+            const maximumOtherPlayers = game
+              ? Math.max(0, Math.min(game.maxPlayers ?? activePlayerCount, activePlayerCount) - 1)
+              : 0;
+            const selectionFull = selectedOpponentIds.length >= maximumOtherPlayers;
+            return <View key={member.user_id} style={s.memberRow}>
+              <View style={s.memberInfo}>
+                <Text style={s.memberName}>{member.display_name || "Kimeza member"}{member.user_id===currentUserId?" (You)":""}</Text>
+                <Text style={s.muted}>{member.member_role==="player"?"Player":"Watcher"} · {member.status}</Text>
+              </View>
+              {member.user_id!==currentUserId && activePlayer && <Pressable
+                disabled={busy || session.status!=="open" || (!selected && selectionFull)}
+                onPress={() => setSelectedOpponentIds(ids => selected
+                  ? ids.filter(id => id !== member.user_id)
+                  : [...ids, member.user_id])}
+                style={[s.smallButton, selected && s.gameOptionSelected, (busy || session.status!=="open" || (!selected && selectionFull)) && s.disabled]}>
+                <Text style={s.smallButtonText}>{selected ? "Selected" : "Select player"}</Text>
+              </Pressable>}
+            </View>;
+          })}
+          {(() => {
+            const game = roomGame(selectedGameCode);
+            const totalPlayers = selectedOpponentIds.length + 1;
+            const minimumMet = !!game && totalPlayers >= game.minPlayers;
+            const maximumMet = !!game && (game.maxPlayers === null || totalPlayers <= game.maxPlayers);
+            return <Pressable disabled={busy || session.status !== "open" || !minimumMet || !maximumMet}
+              onPress={() => void createActivityInvitation()}
+              style={[s.primary, (busy || session.status !== "open" || !minimumMet || !maximumMet) && s.disabled]}>
+              <Text style={s.primaryText}>Invite selected players ({totalPlayers})</Text>
+            </Pressable>;
+          })()}
         </View>
 
         {activities.length>0 && <View style={s.card}>
@@ -388,9 +583,19 @@ export default function GameRoomsScreen() {
                 <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,true)} style={s.primarySmall}><Text style={s.primaryText}>Accept</Text></Pressable>
                 <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,false)} style={s.secondarySmall}><Text style={s.secondaryText}>Decline</Text></Pressable>
               </View>}
-              {accepted && !mine?.representation_confirmed && <Pressable disabled={busy} onPress={()=>void respondToActivity(activity.id,true)} style={s.secondary}>
-                <Text style={s.secondaryText}>Confirm casual representation</Text>
-              </Pressable>}
+              {accepted && !mine?.representation_confirmed && <View style={s.representationPanel}>
+                <Text style={s.fieldLabel}>CHOOSE YOUR REPRESENTATION</Text>
+                <Text style={s.muted}>This choice belongs to your account. Select one option; the server will verify your membership. Casual play earns no organisational leaderboard points.</Text>
+                {representationLoading ? <Text style={s.muted}>Loading your eligible groups and organisations…</Text> :
+                  <View style={s.gameOptions}>
+                    {representationOptions.map(option => <Pressable key={`${option.scope}:${option.entityId ?? "none"}`}
+                      disabled={busy} onPress={()=>void confirmActivityRepresentation(activity.id,option)}
+                      style={[s.gameOption,busy&&s.disabled]}>
+                      <Text style={s.gameOptionText}>{option.label}</Text>
+                      <Text style={s.gameOptionMeta}>CONFIRM THIS CHOICE</Text>
+                    </Pressable>)}
+                  </View>}
+              </View>}
               {accepted && mine?.representation_confirmed && <Pressable disabled={busy||!allAccepted||!allConfirmed} onPress={()=>void setActivityReady(activity.id,!mine?.ready)} style={[s.secondary,(busy||!allAccepted||!allConfirmed)&&s.disabled]}>
                 <Text style={s.secondaryText}>{!allConfirmed ? "Waiting for representation confirmations" : mine?.ready ? "Not ready" : "I am ready"}</Text>
               </Pressable>}
@@ -480,6 +685,7 @@ const s=StyleSheet.create({
   heroMeta:{color:"#C2D3C8",fontSize:11,marginTop:6},
   memberRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12,borderTopWidth:1,borderTopColor:"#EFF2EF",paddingVertical:11,marginTop:8},
   memberInfo:{flex:1},
+  representationPanel:{backgroundColor:"#F8FAF8",borderWidth:1,borderColor:"#DCE5DE",borderRadius:11,padding:12,marginTop:10},
   memberName:{color:"#153B30",fontWeight:"900"},
   fieldLabel:{color:"#68776F",fontSize:10,fontWeight:"900",letterSpacing:1.2,marginTop:16},
   gameOptions:{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:9},

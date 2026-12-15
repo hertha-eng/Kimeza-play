@@ -1,6 +1,6 @@
 # Kimeza Play — Universal Game Platform Architecture
 
-**Status:** Phase 1 foundation  
+**Status:** Phase 1 verified locally; Phase 2 source and automated tests locally verified; generic migrations not deployed  
 **Scope:** Architecture contract and engine registration foundation  
 **Platform:** Rotary and Rotaract members only
 
@@ -21,7 +21,7 @@ match lifecycle, scoring ledger or personal-history service.
 These services are shared by every compatible game:
 
 - Game catalogue, configuration and engine registry
-- Room creation, joining, membership, capacity, expiry and closure
+- Room creation, joining, membership, active-player availability, expiry and closure
 - Participant selection, roles, teams, invitations and challenges
 - Readiness and pre-match representation confirmation/locking
 - Match creation, state persistence, action transport and lifecycle
@@ -87,9 +87,20 @@ registered engine, supported route and backend lifecycle are all ready.
 ## 5. Player counts and teams
 
 Game player limits belong to each game's configuration. A null maximum means
-there is no fixed game-level maximum. Operational room capacity is a separate
-platform limit. No shared service may assume that every game has two or four
-players.
+there is no fixed game-level maximum. Operational room member capacity and
+active-player capacity are separate from game rules and from one another.
+Watchers consume room-member capacity but never consume active-player seats.
+No shared service may assume that every game has two or four players.
+
+The exact activity roster is locked at launch. A finite game maximum is
+enforced even when the room is larger; an unbounded game is bounded by the
+server-enforced active-player capacity. The room creator/host may choose among
+platform-approved capacity options, subject to centrally configured defaults
+and a safety ceiling. Numeric defaults and ceilings remain deployment settings,
+not hard-coded game assumptions.
+
+See [Player Capacity and Participation Model](architecture/PLAYER_CAPACITY_AND_PARTICIPATION.md)
+for the full data model, lifecycle rules, catalogue inventory and test gates.
 
 Team play is unavailable until the selected game's team rules and assignment
 method are fully configured and validated.
@@ -127,16 +138,48 @@ traffic or remove legacy functions as part of the architecture-only foundation.
 - [ ] Run local typecheck and the complete test suite before accepting the phase.
 
 ### Phase 2 — Universal rooms and multiplayer
-- [ ] Support variable participant selection within game and room limits.
+
+The Phase 2 branch now contains the first participant-selection slice. The room
+screen no longer creates an activity from a per-member one-click action: the
+creator selects active room players and submits the complete participant list.
+The selection bounds come from each game's min/max configuration and are
+clamped by the active player capacity of the room. A null game maximum is
+therefore not treated as four; it is bounded only by room capacity.
+
+This is not yet the complete multiplayer phase. The current launchable game
+(Word Chain) remains configured for exactly two players, so the new UI preserves
+that rule today. The eight-player test exercises the generic contract using a
+future-style unbounded multiplayer configuration; it does not make Word Chain
+or Ludo multiplayer or launchable.
+
+- [x] Add a shared effective participant-limit helper (game maximum is clamped by the operational player count supplied by the caller; null game maximum uses that count).
+- [x] Add room UI selection for one or more active room players, bounded by the selected game's configuration.
+- [x] Test finite limits, unbounded games, invalid operational counts and an eight-player activity contract.
+- [x] Run local typecheck and the full test suite after the Phase 2 lifecycle corrections (32 tests pass).
+- [ ] Require a valid platform-admin capacity policy (defaults, allowed options and hard safety ceiling) before room creation; add configurable room-member and active-player capacities with authoritative server-side enforcement. Missing/invalid policy must fail closed. Follow the Player Capacity and Participation Model.
+- [ ] Verify the participant-selection flow against a deployed Supabase environment.
 - [ ] Unify generic and legacy invitation/challenge entry points.
 - [ ] Complete team assignment, watchers and readiness.
-- [ ] Complete representation selection and server-side locking.
-- [ ] Verify expiry, closure, queues and room membership transitions.
+- [x] Complete representation selection UI and server-side membership validation/locking in migration source (deployment and live E2E remain pending).
+- [x] Add closed/expired-room guards to invitation response, representation confirmation and readiness RPC migration source; close outstanding invitations when one participant declines.
+- [ ] Verify expiry, closure, queues and room membership transitions against a deployed test environment.
 
 ### Phase 3 — Universal match runtime
-- [ ] Remove game-specific initial-state assumptions from generic launch.
-- [ ] Route state initialisation, actions and result calculation through adapters.
-- [ ] Establish authoritative action validation and persistence.
+
+First Phase 3 implementation slice (committed and locally verified):
+- Added `src/games/room-capacity.ts` with game-neutral contracts for total room-member capacity, active-player capacity, occupancy snapshots, watcher promotion and safe capacity reductions.
+- Added eight tests in `src/games/room-capacity.test.mjs` and included them in `npm test`.
+- User verified `npm run typecheck` and all 40 tests passed on 2026-12-14.
+- This is a pure TypeScript preflight contract only. It does not yet change the room UI, database schema or server enforcement.
+
+- [ ] Define a trusted server-side engine execution boundary; client-side registry execution must never be authoritative for game actions or results.
+- [ ] Initialise each match through its registered server-side engine adapter; do not accept client-supplied initial game state.
+- [ ] Remove the Word Chain-only root-state assumption from generic launch while preserving the legacy Word Chain RPC contract until its adapter is fully migrated.
+- [ ] Clarify `matches.max_players` semantics. It is NOT NULL in the live schema; the generic launch must persist a finite per-match roster limit (the locked participant count or an explicitly enforced room capacity), never a nullable game-rule maximum.
+- [ ] Add explicit room-member and active-player capacity fields through an additive migration, with safe defaults and transactional enforcement.
+- [ ] Keep game-rule min/max in the versioned game configuration; enforce finite maximums server-side, and for unbounded games bound the selected roster by verified active room players.
+- [ ] Separate legacy timer columns from game-neutral settings. They are NOT NULL in the live schema and cannot represent an untimed game as authoritative timer rules.
+- [ ] Route state actions through server-side validation and persistence using the engine adapter.
 - [ ] Standardise realtime updates, reconnection and timers.
 
 ### Phase 4 — Universal results and scoring

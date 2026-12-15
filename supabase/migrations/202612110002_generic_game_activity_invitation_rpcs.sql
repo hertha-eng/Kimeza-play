@@ -161,6 +161,12 @@ begin
   select * into v_activity from public.game_activities where id=p_activity_id for update;
   if not found then raise exception 'Activity not found.'; end if;
   if v_activity.status not in ('pending','accepted') then raise exception 'This activity is no longer accepting responses.'; end if;
+  if not exists (
+    select 1 from public.game_room_sessions r
+     where r.id=v_activity.room_session_id
+       and r.status='open'
+       and (r.expires_at is null or r.expires_at > clock_timestamp())
+  ) then raise exception 'The activity room is closed or expired.'; end if;
   update public.game_activity_participants
      set status=case when p_accept then 'accepted' else 'declined' end,
          responded_at=clock_timestamp()
@@ -168,6 +174,9 @@ begin
   if not found then raise exception 'No pending invitation belongs to this account.'; end if;
 
   if not p_accept then
+    update public.game_activity_participants
+       set status='withdrawn',responded_at=clock_timestamp()
+     where activity_id=p_activity_id and user_id<>v_user and status='invited';
     update public.game_activities set status='declined',updated_at=clock_timestamp() where id=p_activity_id;
     v_status := 'declined';
   else
@@ -238,6 +247,12 @@ begin
   if not found or v_activity.status not in ('pending','accepted') then
     raise exception 'Representation is locked for this activity.';
   end if;
+  if not exists (
+    select 1 from public.game_room_sessions r
+     where r.id=v_activity.room_session_id
+       and r.status='open'
+       and (r.expires_at is null or r.expires_at > clock_timestamp())
+  ) then raise exception 'The activity room is closed or expired.'; end if;
   if (p_scope='none' and p_entity_id is not null) or (p_scope<>'none' and p_entity_id is null) then
     raise exception 'Representation scope and entity do not match.';
   end if;

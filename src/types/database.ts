@@ -55,6 +55,7 @@ export type Database = {
       }
       buddy_groups: {
         Row: {
+          club_id: string
           created_at: string
           created_by: string
           id: string
@@ -62,6 +63,7 @@ export type Database = {
           name: string
         }
         Insert: {
+          club_id: string
           created_at?: string
           created_by: string
           id?: string
@@ -69,6 +71,7 @@ export type Database = {
           name: string
         }
         Update: {
+          club_id?: string
           created_at?: string
           created_by?: string
           id?: string
@@ -76,6 +79,13 @@ export type Database = {
           name?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "buddy_groups_club_id_fkey"
+            columns: ["club_id"]
+            isOneToOne: false
+            referencedRelation: "clubs"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "buddy_groups_created_by_fkey"
             columns: ["created_by"]
@@ -221,14 +231,17 @@ export type Database = {
         Row: {
           id: string; title: string; created_by: string; room_code: string | null;
           status: "open" | "closed"; expires_at: string | null; created_at: string; closed_at: string | null;
+          max_members: number; max_active_players: number;
         };
         Insert: {
           id?: string; title: string; created_by: string; room_code?: string | null;
           status?: "open" | "closed"; expires_at?: string | null; created_at?: string; closed_at?: string | null;
+          max_members?: number; max_active_players?: number;
         };
         Update: {
           id?: string; title?: string; created_by?: string; room_code?: string | null;
           status?: "open" | "closed"; expires_at?: string | null; created_at?: string; closed_at?: string | null;
+          max_members?: number; max_active_players?: number;
         };
         Relationships: [];
       }
@@ -652,6 +665,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_room_capacity_policy: { Args: Record<PropertyKey, never>; Returns: Json }
+      save_room_capacity_policy: {
+        Args: {
+          p_default_max_members: number;
+          p_default_max_active_players: number;
+          p_allowed_capacity_options: Json;
+          p_max_members_ceiling: number;
+          p_max_active_players_ceiling: number;
+        };
+        Returns: Json;
+      }
       create_game_activity: {
         Args: { p_room_session_id: string; p_game_code: string; p_session_model: string; p_play_mode: string; p_participant_ids: string[]; p_settings?: Json }
         Returns: Json
@@ -664,6 +688,11 @@ export type Database = {
       cancel_game_activity: { Args: { p_activity_id: string }; Returns: Json }
       launch_game_activity: { Args: { p_activity_id: string }; Returns: Json }
       create_game_room_session: { Args: { p_title: string; p_expires_minutes?: number }; Returns: Json }
+      create_game_room_session_with_capacity: {
+        Args: { p_title: string; p_expires_minutes: number; p_max_members: number; p_max_active_players: number };
+        Returns: Json;
+      }
+      get_available_room_capacity_options: { Args: Record<PropertyKey, never>; Returns: Json }
       join_game_room_session: { Args: { p_room_code: string }; Returns: Json }
       invite_game_room_member: { Args: { p_room_session_id: string; p_user_id: string }; Returns: Json }
       accept_game_room_invitation: { Args: { p_room_session_id: string }; Returns: Json }

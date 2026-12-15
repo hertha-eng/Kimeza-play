@@ -29,7 +29,7 @@ export const GAME_CATALOG: GameDefinition[] = [
   { id: "chess", name: "Chess", category: "Strategy & Board", description: "A classic two-player game of planning and tactics.", availability: "coming_soon", engineId: "board-grid" },
   { id: "draughts", name: "Draughts / Dama", category: "Strategy & Board", description: "Capture, move and crown your pieces.", availability: "coming_soon", engineId: "board-grid" },
   { id: "omweso", name: "Omweso", category: "Strategy & Board", description: "A traditional East African strategy game.", availability: "coming_soon", engineId: "mancala" },
-  { id: "ludo", name: "Ludo", category: "Strategy & Board", description: "Race your pieces around the board and get them home.", availability: "coming_soon", engineId: "race-board" },
+  { id: "ludo", name: "Ludo", category: "Strategy & Board", description: "Race your pieces around the board and get them home.", availability: "available", route: "/games/server-match", engineId: "race-board" },
   { id: "ayo-bao", name: "Ayo / Bao", category: "Strategy & Board", description: "A traditional seed-sowing strategy game.", availability: "coming_soon", engineId: "mancala" },
   { id: "reversi", name: "Reversi / Othello", category: "Strategy & Board", description: "Outflank your opponent and control the board.", availability: "coming_soon", engineId: "board-grid" },
 
