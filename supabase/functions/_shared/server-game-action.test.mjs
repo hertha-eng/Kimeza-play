@@ -66,3 +66,9 @@ test("checks committed request idempotency before rejecting a stale client revis
   assert.ok(retryLookup >= 0 && revisionCheck > retryLookup);
   assert.match(source, /idempotentRetry: true/);
 });
+
+test("derives a distinct deterministic random stream for each request id", () => {
+  assert.match(source, /createSeededRandomSource\(seedHex: string, requestId: string\)/);
+  assert.match(source, /kimeza-game-action:/);
+  assert.match(source, /createSeededRandomSource\(seed, body\.requestId\)/);
+});
