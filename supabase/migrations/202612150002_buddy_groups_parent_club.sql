@@ -219,3 +219,54 @@ revoke all on function private.is_active_buddy_group_member(uuid,uuid)
   from public;
 grant execute on function private.is_active_buddy_group_member(uuid,uuid)
   to authenticated;
+
+
+-- The creator is automatically a member of the new Buddy Group. This lets
+-- group visibility and later room-host authority rely on active membership,
+-- rather than a permanent creator bypass after someone leaves the Club.
+create or replace function private.add_buddy_group_creator_as_member()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  insert into public.buddy_group_members(
+    buddy_group_id,user_id,status,joined_at
+  )
+  values(new.id,new.created_by,'active',clock_timestamp());
+
+  return new;
+end;
+$function$;
+
+revoke all on function private.add_buddy_group_creator_as_member()
+  from public, anon, authenticated;
+
+drop trigger if exists buddy_groups_add_creator_membership
+  on public.buddy_groups;
+create trigger buddy_groups_add_creator_membership
+after insert on public.buddy_groups
+for each row
+execute function private.add_buddy_group_creator_as_member();
+
+-- The creator is not a permanent visibility exception. The automatic
+-- membership row keeps access while they remain a member of the parent Club.
+drop policy if exists "Members can view own buddy groups"
+  on public.buddy_groups;
+create policy "Members can view own buddy groups"
+  on public.buddy_groups
+  for select to authenticated
+  using (
+    private.is_active_buddy_group_member(id,(select auth.uid()))
+  );
+
+drop policy if exists "Members can view own buddy group memberships"
+  on public.buddy_group_members;
+create policy "Members can view own buddy group memberships"
+  on public.buddy_group_members
+  for select to authenticated
+  using (
+    user_id=(select auth.uid())
+    or private.is_active_buddy_group_member(buddy_group_id,(select auth.uid()))
+  );
