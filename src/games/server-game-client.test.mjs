@@ -31,6 +31,8 @@ test("client propagates server errors and validates committed response shape", (
 });
 
 test("client response exposes server-projected state and terminal result only", () => {
+  assert.match(source, /gameCode: string/);
+  assert.match(source, /typeof match\.gameCode !== "string"/);
   assert.match(source, /state: ServerGameActionJson/);
   assert.match(source, /result: ServerGameActionJson \| null/);
   assert.match(source, /idempotentRetry\?: true/);
