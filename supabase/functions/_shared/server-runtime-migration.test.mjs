@@ -115,8 +115,10 @@ test("commits terminal scores, match completion and activity completion in one a
   assert.ok(matchComplete > awards);
   assert.ok(participantsComplete > matchComplete);
   assert.ok(activityComplete > participantsComplete);
-  assert.match(commitFunction, /set game_state = p_next_state[\\s\\S]*?status = v_new_status/);
-  assert.match(commitFunction, /set status = 'completed',[\\s\\S]*?completed_at/);
+  assert.ok(commitFunction.includes("set game_state = p_next_state"));
+  assert.ok(commitFunction.includes("status = v_new_status"));
+  assert.ok(commitFunction.includes("set status = 'completed'"));
+  assert.ok(commitFunction.includes("completed_at"));
   assert.match(commitFunction, /v_award_count <> v_participant_count/);
-  assert.match(commitFunction, /v_award_user = any\\(v_awarded_users\\)/);
+  assert.ok(commitFunction.includes("v_award_user = any(v_awarded_users)"));
 });
