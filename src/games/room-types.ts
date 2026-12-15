@@ -82,6 +82,10 @@ export type RoomReaction = {
 };
 
 
+export type RoomOrganisationScope = "buddy_group" | "club" | "zone" | "district";
+export type VisitorAccessPolicy = "members_only" | "host_approval" | "invite_only";
+export type RoomParticipantRelationship = "host_member" | "visitor";
+
 export type RoomSessionStatus = "open" | "closed";
 export type RoomMemberRole = "player" | "watcher";
 export type RoomMemberStatus = "invited" | "active" | "left" | "revoked";
@@ -95,6 +99,11 @@ export type GameRoomSession = {
   expires_at: string | null;
   created_at: string;
   closed_at: string | null;
+  /** Null only for legacy rooms that predate organisation-scoped rooms. */
+  host_scope?: RoomOrganisationScope | null;
+  host_entity_id?: string | null;
+  host_name_snapshot?: string | null;
+  visitor_access_policy?: VisitorAccessPolicy | null;
   max_members: number;
   max_active_players: number;
   members: GameRoomMember[];
@@ -107,6 +116,8 @@ export type GameRoomMember = {
   member_role: RoomMemberRole;
   status: RoomMemberStatus;
   joined_at: string | null;
+  participant_relationship?: RoomParticipantRelationship;
+  visit_id?: string | null;
 };
 
 export type GameChallengeStatus =
