@@ -139,3 +139,6 @@ Before any Supabase schema or RPC change:
 
 
 **Server-authoritative Ludo board presentation added (2026-12-15):** Updated `app/games/server-match.tsx` with a 15×15 Ludo board view. It maps each participant's four tokens from their server-projected state onto the shared track, player-specific home lanes, bases and finish area; safe squares and player colours are shown, and token numbers correspond to the move controls. The board is display-only: all roll, move and pass intents still go to the authenticated server runtime, and the client does not calculate or commit game state. Ludo remains `coming_soon` and excluded from launchable room options. This UI change is committed to the feature branch; local typecheck and device/browser layout testing are pending.
+
+
+**Server match participant names (2026-12-15):** The authenticated server-game-state and server-game-action Edge Functions now resolve each locked participant's profile display name for the trusted engine context. Missing profile labels fall back to a neutral "Kimeza member" label rather than exposing UUIDs in the Ludo board and player list. The read endpoint still returns only the engine-projected participant view. Added source-contract tests for both endpoints. Branch-only change; local typecheck and full tests are pending.
