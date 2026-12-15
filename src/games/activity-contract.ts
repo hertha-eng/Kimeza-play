@@ -75,6 +75,24 @@ export type ActivityParticipantLimits = {
   canFitMinimum: boolean;
 };
 
+/**
+ * Selects a shared-room play mode from the game's declared capabilities and
+ * actual roster size. Team play is intentionally excluded until the room UI
+ * can collect and validate an explicit team plan.
+ */
+export function resolveSharedRoomPlayMode(
+  supportedModes: GamePlayMode[],
+  playerCount: number,
+): GamePlayMode | null {
+  if (!Number.isInteger(playerCount) || playerCount < 1) return null;
+  if (playerCount === 1 && supportedModes.includes("solo")) return "solo";
+  if (playerCount === 2 && supportedModes.includes("head_to_head")) return "head_to_head";
+  if (playerCount >= 2 && supportedModes.includes("multiplayer")) return "multiplayer";
+  if (playerCount === 2 && supportedModes.includes("multiplayer")) return "multiplayer";
+  return null;
+}
+
+
 export function getActivityParticipantLimits(
   config: GameConfiguration,
   roomCapacity: number,
