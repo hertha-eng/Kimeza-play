@@ -181,7 +181,7 @@ Before any Supabase schema or RPC change:
 **Live Supabase state (read-only recheck, 2026-12-15):** project `Kimeza-play` is active and healthy. Applied migration history still ends at `20261128095535`; none of the generic activity/server-runtime migrations in this branch have been deployed. No live schema, data, Edge Function or deployment changes were made. Do not expose Ludo to real members or attempt end-to-end launch until the generic migrations and Ludo readiness migration are reviewed and explicitly approved for deployment.
 
 **Remaining Ludo completion gates:**
-1. Add the database readiness migration and the generic-match completion behaviour that returns active participants to watchers, consistent with the game configuration.
+1. Add the database readiness migration. Ludo keeps its room members as active players after completion so they can start another match; no automatic watcher demotion is configured for Ludo.
 2. Run the full local typecheck and test suite.
 3. Review/apply the branch migrations only after explicit approval; deploy both server Edge Functions only after the database migration state is correct.
 4. Perform a real 2-player and 3/4-player room-to-match test, including dice rolls, captures, three consecutive sixes, exact home entry, terminal result, scoring and personal history.
