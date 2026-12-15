@@ -172,3 +172,10 @@ The shared platform contract must test at least:
 7. Add integration tests for capacity races, lifecycle and legacy compatibility.
 
 A feature is not complete merely because the client hides a button or a TypeScript helper returns a valid count. The server and database must enforce the same limits.
+
+
+## 11. Organisation-scoped capacity and visitors
+
+The earlier single global policy in Section 4 is superseded for new rooms by the hierarchy-specific policy in [ORGANISATION_SCOPED_ROOMS_AND_VISITS.md](./ORGANISATION_SCOPED_ROOMS_AND_VISITS.md). New rooms must select a Buddy Group, Club, Zone or District host scope and use that scope's approved capacity policy. The explicit club default is 100 total members, adjustable up to 200. Visitor access is controlled by the host and visit attribution is separate from official match representation.
+
+Do not apply the existing global capacity migration unchanged. It must be replaced or revised to preserve legacy unscoped rooms while adding per-scope policies, visitor admission, immutable visit snapshots and personal-only visit score attribution.
