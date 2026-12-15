@@ -15,3 +15,7 @@ test("generic activity matches open through the server-authoritative match route
 test("legacy Word Chain activity keeps its established game route", () => {
   assert.match(source, /result\.game_code === "word_chain" \? game\.route/);
 });
+
+test("all challenge and activity launch paths share the same runtime route resolver", () => {
+  assert.equal((source.match(/matchRouteForGame\(/g) ?? []).length, 4);
+});
