@@ -17,6 +17,7 @@ export type ServerGameActionRequest = {
 
 export type ServerGameActionMatchView = {
   id: string;
+  gameCode: string;
   status: string;
   stateRevision: number;
   state: ServerGameActionJson;
@@ -35,7 +36,7 @@ export type ServerGameStateResponse = {
 };
 
 function validateMatchView(match: ServerGameActionMatchView | undefined): asserts match is ServerGameActionMatchView {
-  if (!match || typeof match.id !== "string" || typeof match.status !== "string" ||
+  if (!match || typeof match.id !== "string" || typeof match.gameCode !== "string" || typeof match.status !== "string" ||
       !Number.isSafeInteger(match.stateRevision) || match.stateRevision < 0 ||
       !("state" in match) || !("result" in match)) {
     throw new Error("The server returned an invalid game-state response.");
