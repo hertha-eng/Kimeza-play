@@ -87,3 +87,10 @@ test("completes every activity participant when a generic match ends", () => {
   assert.match(migration, /update public\.game_activity_participants[\s\S]*?set status = 'completed'[\s\S]*?where activity_id = v_match\.game_activity_id/i);
   assert.match(migration, /update public\.game_activities[\s\S]*?set status = 'completed'/i);
 });
+
+test("provides a service-role-only lookup for committed request retries", () => {
+  assert.match(migration, /create or replace function public\.get_server_game_action_response/i);
+  assert.match(migration, /where e\.match_id = p_match_id[\s\S]*?and e\.request_id = p_request_id/i);
+  assert.match(migration, /grant execute on function public\.get_server_game_action_response\(uuid, uuid, uuid\)[\s\S]*?to service_role/i);
+  assert.match(migration, /revoke all on function public\.get_server_game_action_response\(uuid, uuid, uuid\)[\s\S]*?from public, anon, authenticated/i);
+});
