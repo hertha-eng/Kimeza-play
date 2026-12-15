@@ -102,6 +102,8 @@ export type GameRoomSession = {
   /** Null only for legacy rooms that predate organisation-scoped rooms. */
   host_scope?: RoomOrganisationScope | null;
   host_entity_id?: string | null;
+  /** Required when host_scope is buddy_group; resolves the parent Club. */
+  host_parent_club_id?: string | null;
   host_name_snapshot?: string | null;
   visitor_access_policy?: VisitorAccessPolicy | null;
   max_members: number;
