@@ -216,3 +216,38 @@ test("restore rejects corrupt rosters, placements and inconsistent dice state", 
     dice_value: null,
   }), /stored Ludo state is invalid/);
 });
+
+
+test("completes a legal final move and produces the terminal result and full score map", async () => {
+  const initial = ludoServerEngine.createInitialState(context());
+  const nearFinish = {
+    ...initial,
+    players: initial.players.map((player, index) => ({
+      ...player,
+      tokens: index === 0 ? [57, 57, 57, 54] : [-1, -1, -1, -1],
+    })),
+  };
+  let state = ludoServerEngine.restore(ludoServerEngine.serialize(nearFinish));
+
+  const roll = await ludoServerEngine.resolveAction(
+    state, { type: "roll" }, "player-1", random(2),
+  );
+  assert.deepEqual(roll, { accepted: true, action: { type: "roll", value: 3 } });
+  state = ludoServerEngine.applyAction(state, roll.action, "player-1");
+
+  const move = await ludoServerEngine.resolveAction(
+    state, { type: "move", tokenIndex: 3 }, "player-1", random(0),
+  );
+  assert.deepEqual(move, { accepted: true, action: { type: "move", tokenIndex: 3 } });
+  state = ludoServerEngine.applyAction(state, move.action, "player-1");
+
+  assert.equal(state.game_over, true);
+  assert.equal(ludoServerEngine.getStatus(state), "completed");
+  assert.deepEqual(state.placements, ["player-1"]);
+  const result = ludoServerEngine.getResult(state);
+  assert.ok(result);
+  assert.equal(result.outcome, "win");
+  assert.deepEqual(result.winnerUserIds, ["player-1"]);
+  assert.deepEqual(result.playerScores, { "player-1": 2, "player-2": 0 });
+  assert.equal(result.endReason, "winner_ends");
+});
