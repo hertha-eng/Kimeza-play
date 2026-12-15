@@ -153,20 +153,6 @@ Deno.serve(async (req: Request) => {
     if (!match.engine_version || !match.rule_version) {
       return reply({ error: "This match has no pinned server engine and rules versions.", code: "ENGINE_VERSION_MISSING" }, 409);
     }
-    if (!["open", "in_progress"].includes(match.status)) {
-      return reply({ error: "This match is not accepting actions.", code: "MATCH_NOT_ACTIVE" }, 409);
-    }
-
-    const { data: activity, error: activityError } = await admin
-      .from("game_activities")
-      .select("id,status,settings")
-      .eq("id", match.game_activity_id)
-      .maybeSingle();
-    if (activityError) throw activityError;
-    if (!activity || activity.status !== "in_progress") {
-      return reply({ error: "The linked activity is not in progress.", code: "ACTIVITY_NOT_ACTIVE" }, 409);
-    }
-
     const { data: participants, error: participantsError } = await admin
       .from("match_participants")
       .select("user_id,representation_locked_at")
@@ -188,8 +174,8 @@ Deno.serve(async (req: Request) => {
       }, 409);
     }
 
-    // Resolve a committed retry before checking the caller's old revision or
-    // validating the intent against a later state.
+    // A committed request remains successful even if it completed the match
+    // and activity. Resolve retries before applying any active-state guards.
     const { data: priorCommit, error: priorCommitError } = await admin.rpc(
       "get_server_game_action_response",
       {
@@ -225,6 +211,20 @@ Deno.serve(async (req: Request) => {
           result: latest.game_result,
         },
       });
+    }
+
+    if (!["open", "in_progress"].includes(match.status)) {
+      return reply({ error: "This match is not accepting actions.", code: "MATCH_NOT_ACTIVE" }, 409);
+    }
+
+    const { data: activity, error: activityError } = await admin
+      .from("game_activities")
+      .select("id,status,settings")
+      .eq("id", match.game_activity_id)
+      .maybeSingle();
+    if (activityError) throw activityError;
+    if (!activity || activity.status !== "in_progress") {
+      return reply({ error: "The linked game activity is not in progress.", code: "ACTIVITY_NOT_ACTIVE" }, 409);
     }
 
     const revision = Number(match.state_revision);
