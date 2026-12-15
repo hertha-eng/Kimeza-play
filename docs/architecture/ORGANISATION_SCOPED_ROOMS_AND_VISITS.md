@@ -1,0 +1,95 @@
+# Kimeza Play — Organisation-Scoped Rooms and Visitor Participation
+
+**Status:** Architecture contract established; database and app integration pending  
+**Scope:** Buddy Groups, Clubs, Zones and Districts  
+**Audience:** Rotary and Rotaract platform members only
+
+## 1. Three independent concepts
+
+Every room belongs to exactly one host organisation at one hierarchy level. That host scope is separate from a participant's home membership and from the representation selected for a match.
+
+- **Host organisation:** the Buddy Group, Club, Zone or District that owns the room and controls access.
+- **Participant relationship:** host member or visitor, evaluated for this room at admission.
+- **Match representation:** none/individual, Buddy Group, Club, Zone or District, explicitly selected and confirmed before the match and locked for that match.
+
+A visitor remains a full member of their own club. Visitor status never transfers membership or historical scores.
+
+## 2. Initial capacity policy by host level
+
+| Host scope | Default total members | Maximum total members | Default active players | Maximum active players |
+|---|---:|---:|---:|---:|
+| Buddy Group | 20 | 30 | 16 | 24 |
+| Club | 100 | 200 | 80 | 160 |
+| Zone | 300 | 500 | 240 | 400 |
+| District | 1,000 | 2,000 | 800 | 1,600 |
+
+Total members include players and watchers. Active-player capacity counts only members with an active player seat. Game-specific player rules remain separate; no universal four-player limit is permitted.
+
+The club default of 100 total members and adjustable ceiling of 200 are explicit. The other levels are initial operating defaults and may be tuned by the platform administrator within their ceilings. Hosts select only approved capacity pairs. Capacity changes cannot evict current members or reduce a room below current occupancy.
+
+## 3. Visitor admission and host control
+
+Visitors must already be authenticated Kimeza platform members. This does not create a public or unauthenticated guest path.
+
+Each room has a host-controlled visitor policy:
+
+- **members_only:** only members of the host organisation may enter.
+- **host_approval:** a visitor may request access; a host must approve, or the host may invite them.
+- **invite_only:** a visitor enters only after accepting a host-issued invitation.
+
+The recommended default is host_approval. A host may tighten it. A room code alone must never bypass visitor policy. Admission, invitation acceptance, capacity and membership checks must be enforced by database RPCs/transactions, not only by the UI.
+
+An admitted visitor receives the same player or watcher choice and game-rule eligibility as a host member. Visitor status must not reduce game capability, change turn order, or change fair-play treatment.
+
+## 4. Visit records and immutable attribution
+
+A visit is separate from room membership. It begins when an approved visitor becomes an active room member and ends when they leave, are removed, or the room closes.
+
+Record the visitor account, host scope/ID/name snapshot, home club/zone/district IDs and name snapshots at visit start, start/end timestamps, admission method and approving host, games played, and personal points earned.
+
+Home organisation fields are snapshots. A later club transfer must not rewrite old visit history. Host snapshots remain stable if an organisation is renamed.
+
+The visit record is not a second score ledger. Visit points are derived from canonical score-ledger entries linked to a visit and the match/participant idempotency key. Never increment a second point balance.
+
+## 5. Scoring and representation
+
+Visitor points are personal by default. They do not benefit the host organisation, the visitor's home club, the host's Zone or District, or any other hierarchy merely because the visitor attended.
+
+This does not override official representation rules. Before a match, each participant may select an eligible representation and explicitly confirm it. The match stores a locked representation snapshot. A visitor receives organisational credit only when the existing eligibility rules independently permit that representation and the visitor confirms it. Otherwise the award remains individual/personal.
+
+Room ownership, visitor status and invitations are never evidence of official representation. A host cannot silently claim a visitor's points.
+
+## 6. Visitor dashboard
+
+The member's My Visits view should include total visits, distinct organisations visited by hierarchy level, games played during visits, personal points earned during visits, visit history with host/date/games/points, frequent hosts and recent visits. Historical visits remain visible after a club transfer.
+
+## 7. Host visitor analytics
+
+Authorised host leaders should see total and unique visitors, repeat/frequent visitors, visitor games, personal points earned by visitors during visits, source organisations based on the home snapshot, activity by date range, and visit/game history.
+
+Label the points metric **personal points earned by visitors**. It is an engagement measure, not points earned by or credited to the host. Visitor-level detail is restricted to authorised host leaders.
+
+## 8. Database boundaries
+
+Implementation must add organisation scope and capacity to room sessions, host-controlled visitor policy, visit records with immutable snapshots, and a visit attribution reference on score-ledger awards.
+
+Every room create/admission RPC must verify authenticated active platform membership, approved host organisation, creator/host authority, visitor policy/approval, capacity, and no duplicate active visit.
+
+All score writes use the locked match representation and visit attribution. A non-official visitor award uses the individual destination only. Host analytics aggregate canonical score-ledger rows, never a second balance.
+
+Legacy rooms without an organisation scope remain explicitly legacy/unscoped until closed. Do not silently assign them to the creator's current club. Regression-test Word Chain before changing shared membership triggers or RPCs.
+
+## 9. Implementation sequence
+
+1. Add and test scope, visitor, capacity and attribution contracts.
+2. Add an additive schema migration for scoped rooms, per-scope capacity, visitor access and visit records.
+3. Replace global capacity RPCs with scope-aware policy lookup and host administration.
+4. Update room creation to select an organisation the creator may host.
+5. Enforce host membership or visitor approval in join/invite/accept RPCs.
+6. Add visit start/end lifecycle and immutable snapshots.
+7. Attach visit IDs to canonical personal score-ledger awards without changing official scoring.
+8. Add My Visits and host visitor analytics.
+9. Test transfers, re-entry, concurrent admission, score idempotency and legacy Word Chain.
+10. Enable games only after server runtime and client screens are fully verified.
+
+The global capacity migration currently in the branch must be revised before deployment; it is not compatible with organisation-specific capacity and visitor policy as written. No live database migration is applied by this document.
