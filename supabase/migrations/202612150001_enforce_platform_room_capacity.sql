@@ -465,3 +465,49 @@ grant execute on function public.create_game_room_session_with_capacity(text, in
   to authenticated;
 grant execute on function public.get_available_room_capacity_options() to authenticated;
 grant execute on function public.get_game_room_session(uuid) to authenticated;
+
+-- An existing room may be grandfathered at its current capacity, but a new
+-- platform safety ceiling must never be lower than a room's stored limit.
+-- This prevents a policy change from silently leaving an old room able to
+-- admit members beyond the newly declared platform-wide safety ceiling.
+create or replace function private.enforce_room_capacity_policy_ceiling()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_existing_max_members integer;
+  v_existing_max_players integer;
+begin
+  if NEW.is_active is distinct from true then
+    return NEW;
+  end if;
+
+  select coalesce(max(max_members), 0),
+         coalesce(max(max_active_players), 0)
+    into v_existing_max_members, v_existing_max_players
+  from public.game_room_sessions;
+
+  if NEW.max_members_ceiling is null
+     or NEW.max_active_players_ceiling is null
+     or NEW.max_members_ceiling < v_existing_max_members
+     or NEW.max_active_players_ceiling < v_existing_max_players then
+    raise exception 'The platform safety ceilings cannot be lower than the capacity already assigned to an existing room. Reduce room capacities safely before lowering these ceilings.';
+  end if;
+
+  return NEW;
+end;
+$function$;
+
+revoke all on function private.enforce_room_capacity_policy_ceiling()
+  from public, anon, authenticated;
+
+drop trigger if exists enforce_room_capacity_policy_ceiling
+  on public.platform_room_capacity_policy;
+
+create trigger enforce_room_capacity_policy_ceiling
+before update of is_active, max_members_ceiling, max_active_players_ceiling
+on public.platform_room_capacity_policy
+for each row
+execute function private.enforce_room_capacity_policy_ceiling();
