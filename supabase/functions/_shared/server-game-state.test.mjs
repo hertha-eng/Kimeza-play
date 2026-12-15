@@ -47,3 +47,7 @@ test("resolves participant display names without exposing the raw roster", () =>
   assert.match(source, /displayName: displayNames\.get\(p\.user_id\) \|\| "Kimeza member"/);
   assert.match(source, /state: view/);
 });
+
+test("loads the locked roster in its persisted player order", () => {
+  assert.match(source, /order\("player_order", \{ ascending: true \}\)/);
+});
