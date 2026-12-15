@@ -27,6 +27,7 @@ test("rejects over-capacity and duplicate options", () => {
   const issues = validateOrganisationCapacityPolicy({ ...base, options: [
     { maxMembers: 100, maxActivePlayers: 101 },
     { maxMembers: 100, maxActivePlayers: 80 },
+    { maxMembers: 100, maxActivePlayers: 80 },
   ] });
   assert.ok(issues.some(issue => issue.includes("exceeds")));
   assert.ok(issues.some(issue => issue.includes("duplicates")));
