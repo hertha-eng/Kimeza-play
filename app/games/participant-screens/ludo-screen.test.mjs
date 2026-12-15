@@ -17,9 +17,9 @@ test("Ludo screen exposes only supported player intents", () => {
 });
 
 test("the Ludo board track contains 52 unique in-bounds squares", () => {
-  const match = source.match(/const TRACK_COORDS:[\\s\\S]*?= \\[([\\s\\S]*?)\\n\\];/);
+  const match = source.match(/const TRACK_COORDS:[\s\S]*?= \[([\s\S]*?)\n\];/);
   assert.ok(match, "track coordinates are defined");
-  const coords = [...match[1].matchAll(/\\[(\\d+),\\s*(\\d+)\\]/g)]
+  const coords = [...match[1].matchAll(/\[(\d+),\s*(\d+)\]/g)]
     .map((item) => [Number(item[1]), Number(item[2])]);
   assert.equal(coords.length, 52);
   assert.equal(new Set(coords.map(([row, col]) => row + ":" + col)).size, 52);
