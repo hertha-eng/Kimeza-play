@@ -102,9 +102,11 @@ test("provides a service-role-only lookup for committed request retries", () => 
 
 
 test("commits terminal scores, match completion and activity completion in one atomic RPC", () => {
-  const commitFunction = migration.match(
-    /create or replace function public\\.commit_server_game_action\\([\\s\\S]*?\\$function\\$;/,
-  )?.[0];
+  const commitStart = migration.indexOf("create or replace function public.commit_server_game_action(");
+  const commitEnd = migration.indexOf("$function$;", commitStart);
+  const commitFunction = commitStart >= 0 && commitEnd > commitStart
+    ? migration.slice(commitStart, commitEnd + "$function$;".length)
+    : null;
   assert.ok(commitFunction, "commit RPC definition must exist");
 
   const awards = commitFunction.indexOf("insert into public.score_ledger");
