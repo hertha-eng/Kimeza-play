@@ -139,6 +139,7 @@ Deno.serve(async (req: Request) => {
     return reply({
       match: {
         id: match.id,
+        gameCode: match.game_code,
         status: match.status,
         stateRevision: revision,
         state: view,
