@@ -142,3 +142,6 @@ Before any Supabase schema or RPC change:
 
 
 **Server match participant names (2026-12-15):** The authenticated server-game-state and server-game-action Edge Functions now resolve each locked participant's profile display name for the trusted engine context. Missing profile labels fall back to a neutral "Kimeza member" label rather than exposing UUIDs in the Ludo board and player list. The read endpoint still returns only the engine-projected participant view. Added source-contract tests for both endpoints. Branch-only change; local typecheck and full tests are pending.
+
+
+**Game-neutral room play-mode selection (2026-12-15):** The universal room invitation flow now selects the shared play mode from the selected game's declared supported modes and the actual participant count. Two-player games use head-to-head when configured; larger rosters use multiplayer when configured, including games with no fixed maximum that are bounded by room capacity. Team-based mode is never silently selected because explicit team assignment is not yet implemented in the room UI. Added unit tests for two-player, multiplayer, eight-player, unsupported-count and team-mode cases. Word Chain remains head-to-head. Branch-only implementation; local verification pending.
