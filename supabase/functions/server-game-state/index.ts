@@ -86,6 +86,11 @@ Deno.serve(async (req: Request) => {
       return reply({ error: "Only a locked match participant may view this match.", code: "NOT_A_PARTICIPANT" }, 403);
     }
 
+    const { data: profiles, error: profilesError } = await admin.from("profiles")
+      .select("id,display_name").in("id", roster.map((p) => p.user_id));
+    if (profilesError) throw profilesError;
+    const displayNames = new Map((profiles ?? []).map((profile) => [profile.id, profile.display_name]));
+
     const engine = getServerGameEngine(match.game_code, match.engine_version, match.rule_version);
     if (!engine) {
       return reply({ error: "No server adapter is registered for this exact game and pinned version.", code: "ENGINE_NOT_REGISTERED" }, 409);
@@ -102,7 +107,10 @@ Deno.serve(async (req: Request) => {
     if (!Number.isSafeInteger(revision) || revision < 0) {
       throw new Error("The stored match revision is invalid.");
     }
-    const players = roster.map((p) => ({ userId: p.user_id, displayName: p.user_id }));
+    const players = roster.map((p) => ({
+      userId: p.user_id,
+      displayName: displayNames.get(p.user_id) || "Kimeza member",
+    }));
     const settings = isRecord(activity.settings) ? activity.settings : {};
     const context = {
       gameCode: match.game_code,
