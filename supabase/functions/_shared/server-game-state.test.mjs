@@ -29,6 +29,7 @@ test("resolves only the exact pinned server engine", () => {
 
 test("returns only the engine-projected participant view", () => {
   assert.match(source, /engine\.getViewForPlayer\(state, \{ viewerUserId: actor\.id, viewerRole: "player" \}\)/);
+  assert.match(source, /gameCode: match\.game_code/);
   assert.match(source, /state: view/);
   assert.doesNotMatch(source, /state: match\.game_state/);
 });
