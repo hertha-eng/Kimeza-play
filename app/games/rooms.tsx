@@ -347,8 +347,10 @@ export default function GameRoomsScreen() {
       if (!result?.launched || !result.match_id) throw new Error("The server did not return a launched match.");
       const game = roomGame(result.game_code);
       if (!game) throw new Error("This game's play screen is not configured yet.");
+      const matchRoute = result.game_code === "word_chain" ? game.route : "/games/server-match";
+      if (!matchRoute) throw new Error("This game's match screen is not configured yet.");
       setNotice("Match launched. Opening the game…");
-      router.replace({ pathname: game.route as never, params: { room: result.match_id } });
+      router.replace({ pathname: matchRoute as never, params: { room: result.match_id } });
     } catch (e: any) {
       setError(e?.message || "Could not launch the activity.");
       await loadRoom(session.id);
