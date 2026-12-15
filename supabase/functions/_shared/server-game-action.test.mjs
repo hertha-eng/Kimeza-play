@@ -90,3 +90,9 @@ test("uses profile display names when constructing the trusted game context", ()
   assert.match(source, /select\("id,display_name"\)/);
   assert.match(source, /displayName: displayNames\.get\(p\.user_id\) \|\| "Kimeza member"/);
 });
+
+
+test("includes the authoritative game code in both normal and idempotent responses", () => {
+  const occurrences = source.match(/gameCode: match\\.game_code/g) ?? [];
+  assert.equal(occurrences.length, 2);
+});
