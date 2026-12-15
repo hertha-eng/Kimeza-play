@@ -36,17 +36,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isLudoState(value: unknown): value is LudoState {
   if (!isRecord(value) || value.version !== LUDO_RULE_VERSION || !Array.isArray(value.players)) return false;
   if (value.players.length < 2 || value.players.length > 4) return false;
+  const playerIds = value.players.map((player) =>
+    isRecord(player) && typeof player.user_id === "string" ? player.user_id : null
+  );
+  if (playerIds.some((id) => id === null) || new Set(playerIds).size !== value.players.length) return false;
+  const playerIdSet = new Set(playerIds);
   if (typeof value.current_player_index !== "number"
     || !Number.isInteger(value.current_player_index)
     || value.current_player_index < 0
     || value.current_player_index >= value.players.length
     || !Array.isArray(value.placements)
-    || !value.placements.every((id) => typeof id === "string")) return false;
+    || !value.placements.every((id) => typeof id === "string" && playerIdSet.has(id))
+    || new Set(value.placements).size !== value.placements.length) return false;
   if (typeof value.dice_rolled !== "boolean"
     || typeof value.consecutive_sixes !== "number"
     || !Number.isInteger(value.consecutive_sixes)
     || value.consecutive_sixes < 0
-    || value.consecutive_sixes > 2) return false;
+    || value.consecutive_sixes > 2
+    || (value.dice_rolled ? value.dice_value === null : value.dice_value !== null)) return false;
   if (value.dice_value !== null && (
     typeof value.dice_value !== "number"
     || !Number.isInteger(value.dice_value)
@@ -57,20 +64,29 @@ function isLudoState(value: unknown): value is LudoState {
   if (typeof value.game_over !== "boolean"
     || (value.winner_user_id !== null && typeof value.winner_user_id !== "string")
     || (value.last_action !== null && typeof value.last_action !== "string")) return false;
-  return value.players.every((player) =>
-    isRecord(player)
-    && typeof player.user_id === "string"
-    && typeof player.display_name === "string"
-    && ["red", "green", "yellow", "blue"].includes(String(player.color))
-    && Array.isArray(player.tokens)
-    && player.tokens.length === 4
-    && player.tokens.every((token) =>
+  if (value.players.some((player) => !isRecord(player)
+    || typeof player.user_id !== "string"
+    || typeof player.display_name !== "string"
+    || !["red", "green", "yellow", "blue"].includes(String(player.color))
+    || !Array.isArray(player.tokens)
+    || player.tokens.length !== 4
+    || !player.tokens.every((token) =>
       typeof token === "number"
       && Number.isInteger(token)
       && token >= -1
       && token <= 57
-    )
-  );
+    ))) return false;
+  const colors = value.players.map((player) => (player as Record<string, unknown>).color);
+  if (new Set(colors).size !== value.players.length) return false;
+  if (value.placements.includes(value.players[value.current_player_index].user_id)) return false;
+  if (value.game_over) {
+    if (typeof value.winner_user_id !== "string" || value.placements[0] !== value.winner_user_id) return false;
+    if (value.finish_mode === "winner_ends" && value.placements.length !== 1) return false;
+    if (value.finish_mode === "continue_for_placements" && value.placements.length !== value.players.length) return false;
+  } else if (value.winner_user_id !== null || value.placements.length >= value.players.length) {
+    return false;
+  }
+  return true;
 }
 
 function currentPlayer(state: LudoState): string | null {
