@@ -5,6 +5,7 @@ import {
   type ServerJsonValue,
   type ServerRandomSource,
 } from "../_shared/server-engine-contract.ts";
+import "../_shared/server-engine-bootstrap.ts";
 import { getServerGameEngine } from "../_shared/server-engine-registry.ts";
 
 const corsHeaders = {
