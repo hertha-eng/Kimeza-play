@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migration = readFileSync(
-  join(here, "../../migrations/202612150002_buddy_groups_parent_club.sql"),
+  join(here, "../../migrations/202612150004_buddy_groups_parent_club.sql"),
   "utf8",
 );
 
