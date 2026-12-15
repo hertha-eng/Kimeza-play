@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   validateCreateGameActivity,
   getActivityParticipantLimits,
+  resolveSharedRoomPlayMode,
 } from "./activity-contract.ts";
 import {
   WORD_CHAIN_CONFIGURATION,
@@ -185,4 +186,24 @@ test("activity validation accepts more than four players when a game has no fixe
     { maxActiveMembers: 12 },
   );
   assert.deepEqual(issues, []);
+});
+
+
+test("selects head-to-head mode for a two-player game when supported", () => {
+  assert.equal(resolveSharedRoomPlayMode(["head_to_head", "multiplayer"], 2), "head_to_head");
+});
+
+test("selects multiplayer mode for three or more players", () => {
+  assert.equal(resolveSharedRoomPlayMode(["head_to_head", "multiplayer"], 3), "multiplayer");
+  assert.equal(resolveSharedRoomPlayMode(["multiplayer"], 8), "multiplayer");
+});
+
+test("uses multiplayer when it is the only supported two-player shared mode", () => {
+  assert.equal(resolveSharedRoomPlayMode(["multiplayer"], 2), "multiplayer");
+});
+
+test("does not silently assign team play or unsupported player counts", () => {
+  assert.equal(resolveSharedRoomPlayMode(["team_based"], 4), null);
+  assert.equal(resolveSharedRoomPlayMode(["head_to_head"], 3), null);
+  assert.equal(resolveSharedRoomPlayMode(["solo"], 0), null);
 });
