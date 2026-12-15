@@ -51,7 +51,14 @@ export const ORGANISATION_CAPACITY_POLICIES: Record<RoomOrganisationScope, Organ
   },
 };
 
-export type RoomOrganisation = { scope: RoomOrganisationScope; entityId: string; name: string };
+/**
+ * A Buddy Group is a club sub-group, never an independent organisation.
+ * Its parent club is required in the type system as well as in the database.
+ */
+export type RoomOrganisation =
+  | { scope: "buddy_group"; entityId: string; name: string; parentClubId: string }
+  | { scope: "club" | "zone" | "district"; entityId: string; name: string };
+
 export type VisitorHomeOrganisationSnapshot = {
   clubId: string | null; clubName: string | null;
   zoneId: string | null; zoneName: string | null;
@@ -68,6 +75,25 @@ export type VisitPointAttribution = {
   visitId: string; matchId: string; participantId: string; userId: string;
   points: number; destination: "individual";
 };
+
+/** A Buddy Group member must have an active membership in its exact parent club. */
+export function isEligibleBuddyGroupMember(input: {
+  parentClubId: string | null | undefined;
+  activeClubIds: readonly string[];
+}): boolean {
+  return Boolean(input.parentClubId && input.activeClubIds.includes(input.parentClubId));
+}
+
+/** A group cannot be treated as a standalone club, zone or district host. */
+export function validateBuddyGroupHost(input: {
+  buddyGroupId: string | null | undefined;
+  parentClubId: string | null | undefined;
+}): string[] {
+  const issues: string[] = [];
+  if (!input.buddyGroupId) issues.push("A Buddy Group host requires a Buddy Group ID.");
+  if (!input.parentClubId) issues.push("A Buddy Group must belong to exactly one parent club.");
+  return issues;
+}
 
 export function isPersonalVisitAward(award: VisitPointAttribution): boolean {
   return award.destination === "individual" && award.points >= 0 &&
