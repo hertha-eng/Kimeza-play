@@ -29,12 +29,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * database and never leaves this function. Rejection sampling avoids modulo
  * bias. Canonical random outcomes are persisted with the committed action.
  */
-async function createSeededRandomSource(seedHex: string): Promise<ServerRandomSource> {
+async function createSeededRandomSource(seedHex: string, requestId: string): Promise<ServerRandomSource> {
   if (!/^[0-9a-f]{64}$/i.test(seedHex)) throw new Error("Invalid server random seed.");
   const keyBytes = Uint8Array.from(seedHex.match(/.{2}/g)!, (byte) => Number.parseInt(byte, 16));
   const key = await crypto.subtle.importKey(
     "raw",
     keyBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const actionKeyBytes = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode("kimeza-game-action:" + requestId),
+  );
+  const actionKey = await crypto.subtle.importKey(
+    "raw",
+    actionKeyBytes,
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
@@ -48,7 +60,7 @@ async function createSeededRandomSource(seedHex: string): Promise<ServerRandomSo
       const counterBytes = new Uint8Array(8);
       new DataView(counterBytes.buffer).setBigUint64(0, counter, false);
       counter += 1n;
-      pool = new Uint8Array(await crypto.subtle.sign("HMAC", key, counterBytes));
+      pool = new Uint8Array(await crypto.subtle.sign("HMAC", actionKey, counterBytes));
       offset = 0;
     }
     const value = new DataView(pool.buffer, pool.byteOffset + offset, 4).getUint32(0, false);
@@ -245,7 +257,7 @@ Deno.serve(async (req: Request) => {
       currentState = engine.restore(match.game_state as ServerJsonValue);
     }
 
-    const random = await createSeededRandomSource(seed);
+    const random = await createSeededRandomSource(seed, body.requestId);
     const resolution = await engine.resolveAction(currentState, body.intent, actor.id, random);
     if (!resolution.accepted) {
       return reply({ error: resolution.message, code: resolution.code }, 422);
