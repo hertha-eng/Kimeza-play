@@ -14,7 +14,23 @@ Every room belongs to exactly one host organisation at one hierarchy level. That
 
 A visitor remains a full member of their own club. Visitor status never transfers membership or historical scores.
 
-## 2. Initial capacity policy by host level
+## 2. Buddy Groups are always club sub-groups
+
+A Buddy Group is not an independent organisation. Every Buddy Group belongs to exactly one Club, and its parent club is mandatory.
+
+- The database must store a non-null `club_id` on every Buddy Group with a foreign key to `clubs.id`.
+- A Buddy Group room retains the Buddy Group as its immediate host identity, but inherits organisational authority and hierarchy through that parent Club.
+- A Buddy Group cannot be created as a Zone- or District-level entity, nor can it exist without a parent Club.
+- A Buddy Group member must have an active membership in the exact parent Club. Being a Kimeza member or belonging to a different Club is not enough.
+- Club membership does not automatically make someone a Buddy Group member; the Buddy Group's own membership remains explicit.
+- If a person's parent-Club membership ends or transfers, their Buddy Group membership must be suspended/revoked or explicitly reassessed. It must never carry over silently to another Club.
+- Buddy Group competitions and analytics retain both the Buddy Group ID and parent Club ID. The parent Club is included in host authority and attribution, not treated as a second independent host.
+
+These conditions must be enforced in database constraints/triggers and admission RPCs, not only in application screens. The TypeScript host contract also requires `parentClubId` for Buddy Group hosts.
+
+**Existing-data inspection:** the live database currently has zero rows in both `buddy_groups` and `buddy_group_members`. Therefore the parent-club column can be introduced as required for new groups without inventing a backfill mapping. If any groups are created before the migration is deployed, the migration must stop for explicit resolution rather than guessing a parent Club.
+
+## 3. Initial capacity policy by host level
 
 | Host scope | Default total members | Maximum total members | Default active players | Maximum active players |
 |---|---:|---:|---:|---:|
@@ -27,7 +43,7 @@ Total members include players and watchers. Active-player capacity counts only m
 
 The club default of 100 total members and adjustable ceiling of 200 are explicit. The other levels are initial operating defaults and may be tuned by the platform administrator within their ceilings. Hosts select only approved capacity pairs. Capacity changes cannot evict current members or reduce a room below current occupancy.
 
-## 3. Visitor admission and host control
+## 4. Visitor admission and host control
 
 Visitors must already be authenticated Kimeza platform members. This does not create a public or unauthenticated guest path.
 
@@ -41,17 +57,17 @@ The recommended default is host_approval. A host may tighten it. A room code alo
 
 An admitted visitor receives the same player or watcher choice and game-rule eligibility as a host member. Visitor status must not reduce game capability, change turn order, or change fair-play treatment.
 
-## 4. Visit records and immutable attribution
+## 5. Visit records and immutable attribution
 
 A visit is separate from room membership. It begins when an approved visitor becomes an active room member and ends when they leave, are removed, or the room closes.
 
-Record the visitor account, host scope/ID/name snapshot, home club/zone/district IDs and name snapshots at visit start, start/end timestamps, admission method and approving host, games played, and personal points earned.
+Record the visitor account, host scope/ID/name snapshot, parent Club ID for Buddy Group hosts, home club/zone/district IDs and name snapshots at visit start, start/end timestamps, admission method and approving host, games played, and personal points earned.
 
 Home organisation fields are snapshots. A later club transfer must not rewrite old visit history. Host snapshots remain stable if an organisation is renamed.
 
 The visit record is not a second score ledger. Visit points are derived from canonical score-ledger entries linked to a visit and the match/participant idempotency key. Never increment a second point balance.
 
-## 5. Scoring and representation
+## 6. Scoring and representation
 
 Visitor points are personal by default. They do not benefit the host organisation, the visitor's home club, the host's Zone or District, or any other hierarchy merely because the visitor attended.
 
@@ -59,37 +75,39 @@ This does not override official representation rules. Before a match, each parti
 
 Room ownership, visitor status and invitations are never evidence of official representation. A host cannot silently claim a visitor's points.
 
-## 6. Visitor dashboard
+## 7. Visitor dashboard
 
 The member's My Visits view should include total visits, distinct organisations visited by hierarchy level, games played during visits, personal points earned during visits, visit history with host/date/games/points, frequent hosts and recent visits. Historical visits remain visible after a club transfer.
 
-## 7. Host visitor analytics
+## 8. Host visitor analytics
 
 Authorised host leaders should see total and unique visitors, repeat/frequent visitors, visitor games, personal points earned by visitors during visits, source organisations based on the home snapshot, activity by date range, and visit/game history.
 
 Label the points metric **personal points earned by visitors**. It is an engagement measure, not points earned by or credited to the host. Visitor-level detail is restricted to authorised host leaders.
 
-## 8. Database boundaries
+## 9. Database boundaries
 
 Implementation must add organisation scope and capacity to room sessions, host-controlled visitor policy, visit records with immutable snapshots, and a visit attribution reference on score-ledger awards.
 
 Every room create/admission RPC must verify authenticated active platform membership, approved host organisation, creator/host authority, visitor policy/approval, capacity, and no duplicate active visit.
 
+Buddy Group parent-Club membership must be checked at creation, member admission, and room admission. Parent-Club changes must be restricted to an authorised Club/platform administrator and must trigger revalidation of all group members and open rooms.
+
 All score writes use the locked match representation and visit attribution. A non-official visitor award uses the individual destination only. Host analytics aggregate canonical score-ledger rows, never a second balance.
 
 Legacy rooms without an organisation scope remain explicitly legacy/unscoped until closed. Do not silently assign them to the creator's current club. Regression-test Word Chain before changing shared membership triggers or RPCs.
 
-## 9. Implementation sequence
+## 10. Implementation sequence
 
-1. Add and test scope, visitor, capacity and attribution contracts.
-2. Add an additive schema migration for scoped rooms, per-scope capacity, visitor access and visit records.
+1. Add and test scope, visitor, capacity and attribution contracts, including Buddy Group parent-Club invariants.
+2. Add an additive schema migration for mandatory Buddy Group parentage, scoped rooms, per-scope capacity, visitor access and visit records.
 3. Replace global capacity RPCs with scope-aware policy lookup and host administration.
 4. Update room creation to select an organisation the creator may host.
-5. Enforce host membership or visitor approval in join/invite/accept RPCs.
+5. Enforce host membership or visitor approval in join/invite/accept RPCs; Buddy Group membership must also match active parent-Club membership.
 6. Add visit start/end lifecycle and immutable snapshots.
 7. Attach visit IDs to canonical personal score-ledger awards without changing official scoring.
 8. Add My Visits and host visitor analytics.
-9. Test transfers, re-entry, concurrent admission, score idempotency and legacy Word Chain.
+9. Test transfers, Buddy Group membership invalidation, re-entry, concurrent admission, score idempotency and legacy Word Chain.
 10. Enable games only after server runtime and client screens are fully verified.
 
 The global capacity migration currently in the branch must be revised before deployment; it is not compatible with organisation-specific capacity and visitor policy as written. No live database migration is applied by this document.
