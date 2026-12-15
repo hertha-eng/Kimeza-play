@@ -290,9 +290,8 @@ export const WORD_CHAIN_CONFIGURATION: GameConfiguration<{
 };
 
 /**
- * Ludo's documented 2–4 player range and untimed mode are recorded now.
- * Team play remains explicitly unconfigured, and the game remains unavailable
- * until its room lifecycle, scoring and tests are complete.
+ * Ludo is a 2–4 player shared match. It has no team mode: participants play
+ * individually, and placement scoring is calculated by the trusted Ludo engine.
  */
 export const LUDO_CONFIGURATION: GameConfiguration<{
   finishModes: ["winner_ends", "continue_for_placements"];
@@ -300,15 +299,15 @@ export const LUDO_CONFIGURATION: GameConfiguration<{
   gameCode: "ludo",
   configurationVersion: "1.0",
   rulesVersion: "1.0",
-  implementationStatus: "incomplete",
+  implementationStatus: "ready",
   sessionModel: "shared_match",
   players: {
     minPlayers: 2,
     maxPlayers: 4,
-    supportedModes: ["head_to_head", "multiplayer", "team_based"],
+    supportedModes: ["head_to_head", "multiplayer"],
   },
   teams: {
-    supported: true,
+    supported: false,
     minTeams: null,
     maxTeams: null,
     minPlayersPerTeam: null,
@@ -341,7 +340,6 @@ export const LUDO_CONFIGURATION: GameConfiguration<{
     personalHistory: true,
     organisationalScoring: true,
     tieHandling: "shared_placement",
-    placementPoints: [4, 2, 1, 0],
   },
   completion: {
     completion: "game_defined",
