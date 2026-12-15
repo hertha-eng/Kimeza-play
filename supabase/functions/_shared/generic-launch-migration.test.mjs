@@ -27,3 +27,8 @@ test("generic launch does not assign legacy match timer defaults as game rules",
   assert.doesNotMatch(insert[2], /turn_duration_seconds|match_duration_seconds/i);
   assert.match(migration, /Timer behaviour belongs to the versioned activity settings/i);
 });
+
+test("generic launch persists a deterministic one-based participant order", () => {
+  assert.match(migration, /player_order/i);
+  assert.match(migration, /row_number\(\) over \(order by p\.invited_at,p\.id\)/i);
+});
