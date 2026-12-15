@@ -3,6 +3,7 @@ import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { supabase } from "../../src/lib/supabase";
 import type { GameChallenge, GameChallengeResponse, GameRoomSession } from "../../src/games/room-types";
+import { resolveSharedRoomPlayMode } from "../../src/games/activity-contract";
 import { GAME_CATALOG } from "../../src/games/catalog";
 import { INITIAL_GAME_CONFIGURATIONS, isGameConfigurationLaunchable } from "../../src/games/game-config";
 
@@ -31,7 +32,7 @@ const ROOM_GAME_OPTIONS = GAME_CATALOG.flatMap((game) => {
     (item.gameCode === "word_chain" && game.id === "word-chain")
   );
   if (!config || !game.route || !isGameConfigurationLaunchable(config)) return [];
-  return [{ gameCode: config.gameCode, name: game.name, route: game.route, minPlayers: config.players.minPlayers, maxPlayers: config.players.maxPlayers }];
+  return [{ gameCode: config.gameCode, name: game.name, route: game.route, minPlayers: config.players.minPlayers, maxPlayers: config.players.maxPlayers, supportedModes: config.players.supportedModes }];
 });
 
 function roomGame(gameCode: string) {
@@ -273,13 +274,18 @@ export default function GameRoomsScreen() {
       setError(`Select between ${Math.max(0, game.minPlayers - 1)} and ${game.maxPlayers === null ? "the available" : Math.max(0, game.maxPlayers - 1)} other player(s) for this game.`);
       return;
     }
+    const playMode = resolveSharedRoomPlayMode(game.supportedModes, participantIds.length);
+    if (!playMode) {
+      setError("This player count does not match a supported shared play mode. Team-based games require their team setup before invitations can be created.");
+      return;
+    }
     setBusy(true); setError(""); setNotice("");
     try {
       const { error: e } = await supabase.rpc("create_game_activity", {
         p_room_session_id: session.id,
         p_game_code: selectedGameCode,
         p_session_model: "shared_match",
-        p_play_mode: "head_to_head",
+        p_play_mode: playMode,
         p_participant_ids: participantIds,
         p_settings: selectedGameCode === "word_chain" ? { match_duration_seconds: 300 } : {},
       });
