@@ -52,19 +52,23 @@ language plpgsql
 security definer
 set search_path = ''
 as $function$
+declare
+  v_active_membership_id uuid;
 begin
   if tg_op = 'UPDATE'
      and new.club_id is distinct from old.club_id then
     raise exception 'A Buddy Group cannot be moved to another Club.';
   end if;
 
-  if not exists (
-    select 1
-      from public.club_memberships cm
-     where cm.club_id=new.club_id
-       and cm.user_id=new.created_by
-       and cm.status='active'::public.membership_status
-  ) then
+  select cm.id
+    into v_active_membership_id
+    from public.club_memberships cm
+   where cm.club_id=new.club_id
+     and cm.user_id=new.created_by
+     and cm.status='active'::public.membership_status
+   for share;
+
+  if not found then
     raise exception 'The Buddy Group creator must be an active member of its parent Club.';
   end if;
 
@@ -93,25 +97,29 @@ set search_path = ''
 as $function$
 declare
   v_parent_club_id uuid;
+  v_active_membership_id uuid;
 begin
   select bg.club_id
     into v_parent_club_id
     from public.buddy_groups bg
-   where bg.id=new.buddy_group_id
-   for key share;
+   where bg.id=new.buddy_group_id;
 
   if not found then
     raise exception 'Buddy Group not found.';
   end if;
 
-  if new.status in ('invited','active') and not exists (
-    select 1
+  if new.status in ('invited','active') then
+    select cm.id
+      into v_active_membership_id
       from public.club_memberships cm
      where cm.club_id=v_parent_club_id
        and cm.user_id=new.user_id
        and cm.status='active'::public.membership_status
-  ) then
-    raise exception 'Buddy Group members must have active membership in the parent Club.';
+     for share;
+
+    if not found then
+      raise exception 'Buddy Group members must have active membership in the parent Club.';
+    end if;
   end if;
 
   return new;
