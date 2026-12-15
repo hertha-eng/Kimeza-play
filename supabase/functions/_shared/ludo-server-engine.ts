@@ -78,7 +78,9 @@ function isLudoState(value: unknown): value is LudoState {
     ))) return false;
   const colors = value.players.map((player) => (player as Record<string, unknown>).color);
   if (new Set(colors).size !== value.players.length) return false;
-  if (value.placements.includes(value.players[value.current_player_index].user_id)) return false;
+  // A terminal match intentionally retains the last actor as current_player_index.
+  // Only an active match must point at a player who has not already finished.
+  if (!value.game_over && value.placements.includes(value.players[value.current_player_index].user_id)) return false;
   if (value.game_over) {
     if (typeof value.winner_user_id !== "string" || value.placements[0] !== value.winner_user_id) return false;
     if (value.finish_mode === "winner_ends" && value.placements.length !== 1) return false;
