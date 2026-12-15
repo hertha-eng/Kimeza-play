@@ -38,3 +38,11 @@ test("creates revision-zero initial state without accepting client state", () =>
   assert.match(source, /engine\.createInitialState\(context\)/);
   assert.match(source, /engine\.restore\(match\.game_state as ServerJsonValue\)/);
 });
+
+
+test("resolves participant display names without exposing the raw roster", () => {
+  assert.match(source, /from\("profiles"\)/);
+  assert.match(source, /select\("id,display_name"\)/);
+  assert.match(source, /displayName: displayNames\.get\(p\.user_id\) \|\| "Kimeza member"/);
+  assert.match(source, /state: view/);
+});
