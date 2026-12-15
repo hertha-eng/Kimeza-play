@@ -26,7 +26,7 @@ test("client requires a stable request ID and valid expected revision", () => {
 test("client propagates server errors and validates committed response shape", () => {
   assert.match(source, /if \(error\) throw error/);
   assert.match(source, /data\.committed !== true/);
-  assert.match(source, /data\.match\.stateRevision/);
+  assert.match(source, /validateMatchView\(data\.match\)/);
   assert.match(source, /invalid game-action response/);
 });
 
@@ -34,4 +34,11 @@ test("client response exposes server-projected state and terminal result only", 
   assert.match(source, /state: ServerGameActionJson/);
   assert.match(source, /result: ServerGameActionJson \| null/);
   assert.match(source, /idempotentRetry\?: true/);
+});
+
+test("client loads state through the participant-only server endpoint", () => {
+  assert.match(source, /loadServerGameState/);
+  assert.match(source, /"server-game-state"/);
+  assert.match(source, /body: \{ matchId \}/);
+  assert.match(source, /invalid game-state response/);
 });
