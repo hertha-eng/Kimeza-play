@@ -251,3 +251,43 @@ test("completes a legal final move and produces the terminal result and full sco
   assert.deepEqual(result.playerScores, { "player-1": 2, "player-2": 0 });
   assert.equal(result.endReason, "winner_ends");
 });
+
+test("restores a terminal Winner Ends state after its winner remains the last actor", () => {
+  const initial = ludoServerEngine.createInitialState(context());
+  const terminal = {
+    ...initial,
+    players: initial.players.map((player, index) => ({
+      ...player,
+      tokens: index === 0 ? [57, 57, 57, 57] : player.tokens,
+    })),
+    game_over: true,
+    winner_user_id: "player-1",
+    placements: ["player-1"],
+  };
+  const restored = ludoServerEngine.restore(ludoServerEngine.serialize(terminal));
+  assert.equal(restored.game_over, true);
+  assert.equal(restored.current_player_index, 0);
+  assert.equal(restored.winner_user_id, "player-1");
+});
+
+test("restores a terminal Continue for Placements state after the final player is assigned", () => {
+  const initial = ludoServerEngine.createInitialState({
+    ...context(),
+    players: [...players, { userId: "player-3", displayName: "Player Three" }],
+    settings: { finish_mode: "continue_for_placements" },
+  });
+  const terminal = {
+    ...initial,
+    players: initial.players.map((player, index) => ({
+      ...player,
+      tokens: index === 2 ? [57, 57, 57, 57] : player.tokens,
+    })),
+    current_player_index: 2,
+    game_over: true,
+    winner_user_id: "player-1",
+    placements: ["player-1", "player-2", "player-3"],
+  };
+  const restored = ludoServerEngine.restore(ludoServerEngine.serialize(terminal));
+  assert.equal(restored.game_over, true);
+  assert.deepEqual(restored.placements, ["player-1", "player-2", "player-3"]);
+});
