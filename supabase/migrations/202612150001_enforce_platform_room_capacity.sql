@@ -218,7 +218,7 @@ drop trigger if exists enforce_game_room_member_capacity
   on public.game_room_members;
 
 create trigger enforce_game_room_member_capacity
-before insert or update of status, member_role
+before insert or update of room_session_id, status, member_role
 on public.game_room_members
 for each row
 execute function private.enforce_game_room_member_capacity();
