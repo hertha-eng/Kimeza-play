@@ -48,3 +48,10 @@ test("parent-Club membership checks lock membership rows against concurrent tran
   assert.match(migration, /select cm\.id[\s\S]*?into v_active_membership_id[\s\S]*?for share/i);
   assert.doesNotMatch(migration, /from public\.buddy_groups bg[\s\S]*?for key share/i);
 });
+
+test("creator is automatically a member and group visibility requires active group membership", () => {
+  assert.match(migration, /after insert on public\.buddy_groups[\s\S]*?execute function private\.add_buddy_group_creator_as_member/i);
+  assert.match(migration, /insert into public\.buddy_group_members\([\s\S]*?new\.created_by[\s\S]*?'active'/i);
+  assert.match(migration, /create policy "Members can view own buddy groups"[\s\S]*?private\.is_active_buddy_group_member\(id/i);
+  assert.match(migration, /create policy "Members can view own buddy group memberships"[\s\S]*?user_id=\(select auth\.uid\(\)\)[\s\S]*?private\.is_active_buddy_group_member/i);
+});
