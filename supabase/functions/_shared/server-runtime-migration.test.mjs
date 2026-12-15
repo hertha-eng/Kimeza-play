@@ -24,11 +24,16 @@ test("stores append-only events with per-match revision and request uniqueness",
 });
 
 test("serializes actions, checks idempotency and rejects stale revisions", () => {
-  const lock = migration.indexOf("where id = p_match_id\n   for update");
-  const retry = migration.indexOf("from private.game_action_events");
-  const revision = migration.indexOf("STALE_STATE_REVISION");
+  const commitFunction = migration.match(
+    /create or replace function public\.commit_server_game_action\([\s\S]*?\$function\$;/
+  )?.[0];
+  assert.ok(commitFunction, "commit RPC definition must exist");
+
+  const lock = commitFunction.indexOf("where id = p_match_id\n   for update");
+  const retry = commitFunction.indexOf("from private.game_action_events");
+  const revision = commitFunction.indexOf("STALE_STATE_REVISION");
   assert.ok(lock >= 0 && retry > lock && revision > retry);
-  assert.match(migration, /request_id = p_request_id/i);
+  assert.match(commitFunction, /request_id = p_request_id/i);
 });
 
 test("keeps Word Chain outside the generic runtime and requires a launched activity", () => {
