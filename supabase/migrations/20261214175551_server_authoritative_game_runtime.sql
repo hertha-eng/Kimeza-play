@@ -237,6 +237,47 @@ grant execute on function public.get_server_game_random_seed(uuid) to service_ro
 comment on table private.game_action_events is
   'Append-only canonical action history for generic server-authoritative matches. Never used by legacy Word Chain.';
 
+-- Read an already committed request before re-running engine validation.
+-- This makes an HTTP retry idempotent even when the match has since advanced.
+create or replace function public.get_server_game_action_response(
+  p_match_id uuid,
+  p_request_id uuid,
+  p_actor_user_id uuid
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor_user_id uuid;
+  v_response jsonb;
+begin
+  if p_match_id is null or p_request_id is null or p_actor_user_id is null then
+    raise exception 'Match, request and actor identifiers are required.';
+  end if;
+
+  select e.actor_user_id, e.response
+    into v_actor_user_id, v_response
+    from private.game_action_events e
+   where e.match_id = p_match_id
+     and e.request_id = p_request_id;
+
+  if not found then
+    return null;
+  end if;
+  if v_actor_user_id <> p_actor_user_id then
+    raise exception 'This request identifier is already used by another actor.';
+  end if;
+  return v_response;
+end;
+$function$;
+
+revoke all on function public.get_server_game_action_response(uuid, uuid, uuid)
+  from public, anon, authenticated;
+grant execute on function public.get_server_game_action_response(uuid, uuid, uuid)
+  to service_role;
+
 create or replace function public.commit_server_game_action(
   p_match_id uuid,
   p_request_id uuid,
