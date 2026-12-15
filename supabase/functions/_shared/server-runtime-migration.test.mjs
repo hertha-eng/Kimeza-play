@@ -99,3 +99,24 @@ test("provides a service-role-only lookup for committed request retries", () => 
   assert.match(migration, /grant execute on function public\.get_server_game_action_response\(uuid, uuid, uuid\)[\s\S]*?to service_role/i);
   assert.match(migration, /revoke all on function public\.get_server_game_action_response\(uuid, uuid, uuid\)[\s\S]*?from public, anon, authenticated/i);
 });
+
+
+test("commits terminal scores, match completion and activity completion in one atomic RPC", () => {
+  const commitFunction = migration.match(
+    /create or replace function public\\.commit_server_game_action\\([\\s\\S]*?\\$function\\$;/,
+  )?.[0];
+  assert.ok(commitFunction, "commit RPC definition must exist");
+
+  const awards = commitFunction.indexOf("insert into public.score_ledger");
+  const matchComplete = commitFunction.indexOf("update public.matches");
+  const participantsComplete = commitFunction.indexOf("update public.game_activity_participants");
+  const activityComplete = commitFunction.indexOf("update public.game_activities");
+  assert.ok(awards >= 0);
+  assert.ok(matchComplete > awards);
+  assert.ok(participantsComplete > matchComplete);
+  assert.ok(activityComplete > participantsComplete);
+  assert.match(commitFunction, /set game_state = p_next_state[\\s\\S]*?status = v_new_status/);
+  assert.match(commitFunction, /set status = 'completed',[\\s\\S]*?completed_at/);
+  assert.match(commitFunction, /v_award_count <> v_participant_count/);
+  assert.match(commitFunction, /v_award_user = any\\(v_awarded_users\\)/);
+});
