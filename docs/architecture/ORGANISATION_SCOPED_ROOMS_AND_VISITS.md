@@ -28,7 +28,9 @@ A Buddy Group is not an independent organisation. Every Buddy Group belongs to e
 
 These conditions must be enforced in database constraints/triggers and admission RPCs, not only in application screens. The TypeScript host contract also requires `parentClubId` for Buddy Group hosts.
 
-**Existing-data inspection:** the live database currently has zero rows in both `buddy_groups` and `buddy_group_members`. Therefore the parent-club column can be introduced as required for new groups without inventing a backfill mapping. If any groups are created before the migration is deployed, the migration must stop for explicit resolution rather than guessing a parent Club.
+**Existing-data inspection:** the live database currently has zero rows in both `buddy_groups` and `buddy_group_members`. The current `buddy_groups` table has no parent-club column; `buddy_group_members` permits the text statuses `invited`, `active`, `declined` and `left`. The current private active-member helper checks only the Buddy Group membership row and does not verify active membership in a parent Club. Current RLS exposes SELECT policies for the group tables but no direct INSERT/UPDATE policies, and there are no public Buddy Group RPCs in the inspected schema.
+
+Therefore the parent-club column can be introduced as required for new groups without inventing a backfill mapping. If any groups are created before the migration is deployed, the migration must stop for explicit resolution rather than guessing a parent Club. The migration must also replace the private active-member helper so it checks both active group membership and active membership in the exact parent Club, and add a database-side membership-change safeguard that marks affected Buddy Group memberships `left` when their parent-Club membership ceases to be active.
 
 ## 3. Initial capacity policy by host level
 
