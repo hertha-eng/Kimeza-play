@@ -9,6 +9,7 @@ import {
   type LudoColor,
   type LudoState,
 } from "../../src/games/ludo-engine";
+import { createServerGameRequestId } from "../../src/games/server-game-request";
 import {
   loadServerGameState,
   submitServerGameAction,
@@ -123,10 +124,6 @@ function LudoBoard({ state }: { state: LudoState }) {
   </View>;
 }
 
-function makeRequestId(matchId: string, userId: string, revision: number, action: string) {
-  return [matchId, userId, revision, action, Math.random().toString(36).slice(2)].join(":");
-}
-
 export default function ServerMatchScreen() {
   const { room: matchId } = useLocalSearchParams<{ room?: string }>();
   const [userId, setUserId] = useState("");
@@ -189,7 +186,7 @@ export default function ServerMatchScreen() {
     try {
       const result = await submitServerGameAction(supabase, {
         matchId,
-        requestId: makeRequestId(matchId, userId, match.stateRevision, intent.type),
+        requestId: createServerGameRequestId(),
         expectedRevision: match.stateRevision,
         intent,
       });
