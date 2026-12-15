@@ -10,6 +10,7 @@ import {
   type LudoState,
 } from "../../src/games/ludo-engine";
 import { createServerGameRequestId } from "../../src/games/server-game-request";
+import { getParticipantScreen } from "../../src/games/participant-screen-registry";
 import {
   loadServerGameState,
   submitServerGameAction,
@@ -166,11 +167,12 @@ export default function ServerMatchScreen() {
   }, [matchId, refresh]);
 
   const state = useMemo(() => {
-    if (!match || match.gameCode !== "ludo") return null;
+    if (!match || getParticipantScreen(match.gameCode)?.screenId !== "ludo") return null;
     try { return readLudoState(match.state); }
     catch { return null; }
   }, [match]);
 
+  const participantScreen = getParticipantScreen(match?.gameCode ?? "");
   const currentPlayer = state?.players[state.current_player_index] ?? null;
   const isMyTurn = !!currentPlayer && currentPlayer.user_id === userId && !state?.game_over;
   const legalMoves = useMemo(() => {
@@ -204,15 +206,15 @@ export default function ServerMatchScreen() {
     <View style={s.shell}>
       <Link href="/games/rooms" style={s.back}>‹  Back to game rooms</Link>
       <Text style={s.eyebrow}>KIMEZA PLAY • SERVER-AUTHORITATIVE MATCH</Text>
-      <Text style={s.title}>Ludo</Text>
+      <Text style={s.title}>{participantScreen?.title ?? "Game"}</Text>
       <Text style={s.subtitle}>Game state, turns and dice results are controlled by the match server.</Text>
 
       {loading && <Text style={s.muted}>Loading your match…</Text>}
       {!!error && <Text style={s.error}>{error}</Text>}
       {!!notice && <Text style={s.notice}>{notice}</Text>}
       {!loading && !match && <Pressable onPress={() => void refresh()} style={s.button}><Text style={s.buttonText}>Retry loading</Text></Pressable>}
-      {match && match.gameCode !== "ludo" && <Text style={s.error}>This game has no participant screen registered yet. The match remains protected by the server and no actions are available from this screen.</Text>}
-      {match && match.gameCode === "ludo" && !state && <Text style={s.error}>The match state is not a valid Ludo game. No actions are available.</Text>}
+      {match && !participantScreen && <Text style={s.error}>This game has no participant screen registered yet. The match remains protected by the server and no actions are available from this screen.</Text>}
+      {match && participantScreen?.screenId === "ludo" && !state && <Text style={s.error}>The match state is not a valid Ludo game. No actions are available.</Text>}
 
       {state && <>
         <View style={s.statusCard}>
